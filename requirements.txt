@@ -1,0 +1,11 @@
+# Client libraries; pin versions once each system runs end to end on the 1M subset.
+pandas
+pyarrow
+numpy
+scikit-learn
+vertica-python
+gpudb
+google-cloud-bigquery
+db-dtypes
+jupyter
+streamlit

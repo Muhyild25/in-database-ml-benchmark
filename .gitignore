@@ -1,0 +1,40 @@
+# Datasets (large, downloaded separately)
+data/*
+!data/README.md
+*.csv
+*.parquet
+*.zip
+
+# Benchmark outputs
+benchmark/results/*
+!benchmark/results/.gitkeep
+
+# Credentials and secrets (never commit)
+.env
+.env.*
+*.json.key
+credentials*.json
+service-account*.json
+*-sa.json
+application_default_credentials.json
+kaggle.json
+*.pem
+
+# Docker volumes and local database files
+docker-data/
+volumes/
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
