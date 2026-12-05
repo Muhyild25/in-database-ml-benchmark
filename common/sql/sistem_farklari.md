@@ -27,7 +27,7 @@ Dikkat: BigQuery'nin `DATETIME_DIFF` fonksiyonunda argüman sırası **terstir**
 
 BigQuery'de tarih kolonları **DATETIME** olmalıdır (VT-09). `STRING` ya da `TIMESTAMP` olarak yüklenirse `DATETIME_DIFF` hata verir. Parquet'ten yüklerken kolon tipi kontrol edilmelidir.
 
-Şu anki `raw_trips_full.parquet` dosyasında tarih kolonları yazı (string) olarak kaydedilmiştir. Dosya düzeltilene kadar BigQuery'de çevirme işlemi `01_clean_trips.sql` içinde değil, `raw_trips` tablosu oluşturulurken yapılmalıdır (`PARSE_DATETIME('%Y-%m-%d %H:%M:%S', ...)`). Böylece `01_clean_trips.sql` üç sistemde aynı kalır.
+`raw_trips_full.parquet` ve `raw_trips_S_1M.parquet` dosyalarındaki tarih kolonları `timestamp[us]` tipinde güncellenmiştir. BigQuery'de yükleme sonrası tipin `DATETIME` olduğu doğrulanmalıdır; gerekirse dönüşüm `01_clean_trips.sql` içinde değil, `raw_trips` tablosu oluşturulurken yapılmalıdır. Böylece `01_clean_trips.sql` üç sistemde aynı kalır.
 
 ## 3. Bilerek kaçınılan farklar
 
@@ -70,7 +70,7 @@ Karşılaştırmada üç sistemde de aynı formül kullanılsın diye metrikler 
 ## 6. Doğrulanması gerekenler
 
 - [ ] Kinetica: `TIMESTAMPDIFF`, `HOUR`, `DAYOFWEEK` ve CTAS söz dizimi (Hakan)
-- [ ] Parquet dosyasında tarih kolonlarının tarih tipinde kaydedilmesi (Muhammed)
+- [x] Parquet dosyasında tarih kolonlarının tarih tipinde kaydedilmesi (Muhammed)
 - [ ] BigQuery: tarih kolonlarının DATETIME tipinde yüklendiği (Eren)
 - [ ] Vertica: dosyaların değişiklik yapılmadan çalıştığı (Cem)
 
