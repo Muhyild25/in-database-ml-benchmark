@@ -19,6 +19,11 @@ RENAME_MAP = {
     "RatecodeID": "ratecode_id",
 }
 
+DATETIME_COLS = [
+    "tpep_pickup_datetime",
+    "tpep_dropoff_datetime",
+]
+
 KINETICA_COLS = [
     "trip_id",
     "tpep_pickup_datetime",
@@ -34,6 +39,7 @@ KINETICA_COLS = [
     "split_set",
     "size_bucket",
 ]
+
 
 def main():
     if not os.path.exists(INPUT_CSV):
@@ -58,12 +64,22 @@ def main():
 
     print(f"İşlem başlıyor: {INPUT_CSV}")
 
-    for i, chunk in enumerate(pd.read_csv(INPUT_CSV, chunksize=CHUNK_SIZE)):
+    reader = pd.read_csv(
+        INPUT_CSV,
+        chunksize=CHUNK_SIZE,
+        parse_dates=DATETIME_COLS,
+    )
+
+    for i, chunk in enumerate(reader):
         n = len(chunk)
 
         # 1. Kolon adlarını snake_case yap
         chunk = chunk.rename(columns=RENAME_MAP)
         chunk.columns = [c.strip().lower() for c in chunk.columns]
+
+        # BigQuery Parquet uyumluluğu için mikrosaniye hassasiyeti
+        for col in DATETIME_COLS:
+            chunk[col] = chunk[col].astype("datetime64[us]")
 
         # 2. Benzersiz trip_id
         chunk.insert(0, "trip_id", np.arange(current_id, current_id + n, dtype=np.int64))
@@ -106,6 +122,7 @@ def main():
     print(f"Boyut M (<=2)    : {count_m:,}")
     print(f"Train oranı      : %{count_train / total_rows * 100:.2f}")
     print(f"Çıktı klasörü    : {os.path.abspath(OUTPUT_DIR)}")
+
 
 if __name__ == "__main__":
     main()
