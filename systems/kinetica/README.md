@@ -14,7 +14,7 @@ Constraints: in-memory, so data size is bounded by RAM; no GPU, so Kinetica's GP
 | --- | --- |
 | `pipeline.py` | Runs the whole workflow and logs every stage with `benchmark/runner.py` |
 | `kinetica_common.py` | Connection, running `common/sql/kinetica/*.sql`, UDF register/execute helpers |
-| `udf/udf_kmeans.py` | K-means UDF: `clean_trips` → `trip_zones`, `zone_centroids` |
+| `udf/udf_kmeans.py` | K-means UDF (k = 8): `clean_trips` → `trip_zones`, `zone_centroids` |
 | `udf/udf_regress.py` | LR / RF UDF: `trip_features` → model (train) and `predictions` (predict) |
 | `udf/udf_common.py` | Small helpers used inside the UDFs |
 
@@ -70,6 +70,6 @@ Outputs (not tracked): `benchmark/results/benchmark_results_kinetica.csv`, `kine
 - **UDF mode** is `distributed`. Developer Edition has one worker, so there is one data segment and one global model, same as the other systems. K-means refuses to run on more than one segment because cluster ids would differ per segment.
 - **Model hand-off** between the train and predict UDF runs: the fitted model is pickled to `/tmp/kinetica_udf_models` inside the container.
 - **Predict** writes to a staging table, then `INSERT INTO predictions ... SELECT` adds `model_id`.
-- **Hyperparameters** (7.3): LR without regularisation, with intercept. RF 20 trees, max depth 10, `max_samples=0.8`, seed 42, all cores. K-means k = 20, 20 iterations, standardised coordinates, seed 42, `n_init=1`.
+- **Hyperparameters** (7.3): LR without regularisation, with intercept. RF 10 trees, max depth 6, `max_samples=0.8`, seed 42, all cores. K-means k = 8, 20 iterations, standardised coordinates, seed 42, `n_init=1`.
 - **Features** for LR/RF: all 18 input columns of `trip_features` (see `FEATURES` in `pipeline.py`); clusters are used as numbers. Must match Vertica and BigQuery.
 - **Timing**: `elapsed_sec` is the wall time of the whole UDF call (process start, data transfer, fit). The UDF's internal split (read / fit / predict / write) is in the pipeline log.

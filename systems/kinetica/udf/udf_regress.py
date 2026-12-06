@@ -51,8 +51,8 @@ def build_model():
         return LinearRegression(fit_intercept=hp.get("fit_intercept", True))
     if algorithm == "random_forest":
         return RandomForestRegressor(
-            n_estimators=hp.get("n_estimators", 20),
-            max_depth=hp.get("max_depth", 10),
+            n_estimators=hp.get("n_estimators", 10),
+            max_depth=hp.get("max_depth", 6),
             max_samples=hp.get("max_samples", 0.8),
             bootstrap=True,
             random_state=hp.get("seed", 42),

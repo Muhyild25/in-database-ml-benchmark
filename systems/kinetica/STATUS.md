@@ -31,5 +31,5 @@ Owner: Hakan · Last update: 6 Dec 2026
 ## Open decisions (team)
 
 - **Model inputs:** Kinetica currently uses all 18 input columns of `trip_features` (`FEATURES` in `pipeline.py`), clusters as numbers. Vertica and BigQuery must use the same list.
-- **Random forest:** 20 trees, depth 10, 80 % sample, seed 42 (7.3). Kinetica uses all 8 cores (`n_jobs=-1`); check what Vertica does.
+- **Random forest:** 10 trees, depth 6, 80 % sample, seed 42 (updated after PR #4). K-means k = 8. Kinetica uses all 8 cores (`n_jobs=-1`); check what Vertica does.
 - **Timing scope:** Kinetica's `elapsed_sec` for train / predict is the whole UDF call, including starting Python and copying data out of the database.

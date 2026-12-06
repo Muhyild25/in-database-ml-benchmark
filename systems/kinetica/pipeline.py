@@ -71,12 +71,12 @@ FEATURES = [
     "is_jfk", "is_lga", "is_ewr", "passenger_count",
     "pickup_cluster", "dropoff_cluster", "zone_hour_avg_speed_kmh",
 ]
-MODELS = {  # Gereksinim 7.3
+MODELS = {  # Gereksinim 7.3, PR #4 ile guncellendi
     "lr": ("linear_regression", {"fit_intercept": True}),
-    "rf": ("random_forest", {"n_estimators": 20, "max_depth": 10, "max_samples": 0.8,
+    "rf": ("random_forest", {"n_estimators": 10, "max_depth": 6, "max_samples": 0.8,
                              "seed": 42, "n_jobs": -1}),
 }
-KMEANS = {"k": "20", "max_iter": "20", "seed": "42"}
+KMEANS = {"k": "8", "max_iter": "20", "seed": "42"}
 
 LOG_LINES = []
 
@@ -257,7 +257,7 @@ class Pipeline:
             self.bench("clean", self.clean, notes="common/sql/kinetica/01")
         if "cluster" in stages:
             self.bench("cluster", self.cluster, model_id=f"kinetica_km_{self.letter}",
-                       model_type="kmeans", notes="UDF scikit-learn KMeans k=20")
+                       model_type="kmeans", notes=f"UDF scikit-learn KMeans k={KMEANS['k']}")
             log(f"    UDF: {self.last.get('cluster')}")
         if "features" in stages:
             self.bench("features", self.features, notes="common/sql/kinetica/02")

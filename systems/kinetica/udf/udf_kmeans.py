@@ -6,7 +6,7 @@ Cikti 1: zone_centroids (cluster_id, center_lat, center_lon)
 
 Kurallar (Gereksinim 7.3, common/sql/README.md):
 - Yalnizca egitim kumesinin binis VE inis noktalariyla egitilir.
-- Koordinatlar standartlastirilir, k = 20, en fazla 20 iterasyon, seed = 42.
+- Koordinatlar standartlastirilir, k = 8, en fazla 20 iterasyon, seed = 42.
 - Model tum yolculuklara (train + test) uygulanir.
 """
 import time
@@ -23,7 +23,7 @@ from udf_common import read_col, seg_prefix, write_df
 t0 = time.perf_counter()
 proc_data = ProcData()
 p = proc_data.params
-K = int(p.get("k", "20"))
+K = int(p.get("k", "8"))
 MAX_ITER = int(p.get("max_iter", "20"))
 SEED = int(p.get("seed", "42"))
 DB_SAMPLE = int(p.get("db_sample", "200000"))
