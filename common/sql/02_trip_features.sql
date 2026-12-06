@@ -19,7 +19,8 @@
 --   Kolonlar: trip_id, pickup_cluster, dropoff_cluster
 --   * K-means YALNIZCA eğitim kümesinin (split_set = 'train') biniş ve iniş
 --     koordinatlarıyla eğitilir (VT-13). Koordinatlar standartlaştırılır,
---     k = 20, maksimum iterasyon = 20, seed = 42 (Bölüm 7.3).
+--     k = 8, maksimum iterasyon = 20, seed = 42 (Bölüm 7.3). k = 8, dirsek
+--     analizi sonucunda ekip kararıyla seçildi (notebooks/elbow_k_secimi.ipynb).
 --   * Eğitilen model, TÜM yolculuklara (train + test) uygulanır: biniş
 --     noktası -> pickup_cluster, iniş noktası -> dropoff_cluster.
 --   * Vertica: KMEANS + APPLY_KMEANS · Kinetica: Python UDF (scikit-learn
