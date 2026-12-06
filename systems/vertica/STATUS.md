@@ -8,7 +8,7 @@ Owner: Cem · Last update: 6 Dec 2026
 - **Container prerequisites:** `openssh-server`, `sudo`, `locales` (`en_US.UTF-8`), `python3`, `iproute2`, `procps` installed; `sshd` running.
 - **License & installer:** Rocket® Vertica trial license key (valid until `Jan 5, 2027`) received; `Vertica-26.3-trial.amd64.zip` download in progress.
 - **Dataset staged:** `raw_trips_S_1M.csv` verified inside container at `/data/raw_trips_S_1M.csv`.
-- **Pipeline code:** `vertica_common.py` and `pipeline.py` drafted to integrate `common/sql/vertica/*.sql` and `benchmark/runner.py`.
+- **Pipeline alignment:** `pipeline.py` updated to match Kinetica & BigQuery: standardized (`z-score`) pickup + drop-off coordinates for `KMEANS` (`k = 8`, 0-indexed), shared 18 `FEATURES`, `RF_REGRESSOR` (`ntree = 10`, `max_depth = 6`, `sampling_size = 0.8`), and `vertica_<lr|rf>_<s|m|l>` `model_id` convention.
 
 ## Next
 
@@ -22,6 +22,5 @@ Owner: Cem · Last update: 6 Dec 2026
 
 ## Open decisions (team)
 
-- **Model inputs:** Align the exact 18 `FEATURES` columns from `trip_features` across Vertica, Kinetica, and BigQuery.
-- **Random forest:** Match `ntree = 10`, `max_depth = 6`, `sampling_size = 0.8` in Vertica `RF_REGRESSOR` with Kinetica and BigQuery.
+- **Aligned:** 18 `FEATURES` columns, numeric 0-indexed clusters, `KMEANS` trained on standardized pickup + drop-off coordinates, `RF_REGRESSOR` (`10` trees, depth `6`, `0.8` sample), and `vertica_<lr|rf>_<s|m|l>` naming.
 - **Container resource parity:** Apply matching CPU/RAM limits (`docker update --memory 9g --memory-swap 9g vertica-node`) before measured benchmark runs (NFR-04).

@@ -3,10 +3,10 @@ Vertica uctan uca is akisi, ortak SQL ve ortak olcum araciyla.
 
   load     : CSV -> raw_trips                         (COPY FROM LOCAL)
   clean    : common/sql/vertica/01_clean_trips.sql    -> clean_trips
-  cluster  : Vertica KMEANS + APPLY_KMEANS            -> trip_zones
+  cluster  : Vertica KMEANS + APPLY_KMEANS            -> trip_zones (binis+inis, standartlastirilmis)
   features : common/sql/vertica/02_trip_features.sql  -> zone_hour_speed, trip_features
   validate : common/sql/vertica/03_validation.sql     (kontrol)
-  train    : LINEAR_REG ve RF_REGRESSOR               -> Vertica model catalog
+  train    : LINEAR_REG ve RF_REGRESSOR               -> vertica_<lr|rf>_<s|m|l>
   predict  : PREDICT_LINEAR_REG / PREDICT_RF_REGRESSOR -> predictions
   evaluate : common/sql/vertica/04_metrics.sql        -> RMSE, MAE, R2
 
@@ -72,10 +72,14 @@ class Pipeline:
     def __init__(self, conn, size, csv_path, warmup, repeats):
         self.conn = conn
         self.size = size
+        self.sz = SIZE_LETTER[size]
         self.csv_path = csv_path
         self.warmup = warmup
         self.repeats = repeats
         self.ver = vc.version(conn)
+        self.lr_id = f"vertica_lr_{self.sz}"
+        self.rf_id = f"vertica_rf_{self.sz}"
+        self.km_id = f"vertica_kmeans_{self.sz}"
 
     def _bench(self, stage, fn, model_id="", model_type="", notes=""):
         return run_benchmark(
@@ -113,29 +117,58 @@ class Pipeline:
 
     def stage_cluster(self):
         def run():
-            vc.drop(self.conn, "v_train_coords", "trip_zones")
-            vc.sql(self.conn, "DROP MODEL IF EXISTS v_kmeans_model")
+            vc.drop(self.conn, "v_coord_stats", "v_train_coords_scaled", "trip_zones")
+            vc.sql(self.conn, f"DROP MODEL IF EXISTS {self.km_id}")
+
+            # 1) Binis + inis koordinatlarindan ortalama ve standart sapma (yalnizca train)
             vc.sql(
                 self.conn,
-                "CREATE TABLE v_train_coords AS "
-                "SELECT pickup_lat AS lat, pickup_lon AS lon FROM clean_trips WHERE split_set = 'train'",
+                "CREATE TABLE v_coord_stats AS "
+                "SELECT AVG(lat) AS mean_lat, STDDEV_POP(lat) AS std_lat, "
+                "AVG(lon) AS mean_lon, STDDEV_POP(lon) AS std_lon "
+                "FROM ("
+                "  SELECT pickup_lat AS lat, pickup_lon AS lon FROM clean_trips WHERE split_set = 'train' "
+                "  UNION ALL "
+                "  SELECT dropoff_lat AS lat, dropoff_lon AS lon FROM clean_trips WHERE split_set = 'train'"
+                ") u",
             )
+
+            # 2) Standartlastirilmis (z-score) egitim koordinatlari
             vc.sql(
                 self.conn,
-                "SELECT KMEANS('v_kmeans_model', 'v_train_coords', 'lat, lon', 8 "
+                "CREATE TABLE v_train_coords_scaled AS "
+                "SELECT (u.lat - s.mean_lat) / NULLIF(s.std_lat, 0) AS lat_z, "
+                "       (u.lon - s.mean_lon) / NULLIF(s.std_lon, 0) AS lon_z "
+                "FROM ("
+                "  SELECT pickup_lat AS lat, pickup_lon AS lon FROM clean_trips WHERE split_set = 'train' "
+                "  UNION ALL "
+                "  SELECT dropoff_lat AS lat, dropoff_lon AS lon FROM clean_trips WHERE split_set = 'train'"
+                ") u CROSS JOIN v_coord_stats s",
+            )
+
+            # 3) K-means (k=8, 0-indexed) egitimi
+            vc.sql(
+                self.conn,
+                f"SELECT KMEANS('{self.km_id}', 'v_train_coords_scaled', 'lat_z, lon_z', 8 "
                 "USING PARAMETERS max_iterations=20)",
             )
+
+            # 4) Ayni olcekleme ile binis ve inis kume ID atamasi
             vc.sql(
                 self.conn,
                 "CREATE TABLE trip_zones AS "
-                "SELECT trip_id, "
-                "APPLY_KMEANS(pickup_lat, pickup_lon USING PARAMETERS model_name='v_kmeans_model') AS pickup_cluster, "
-                "APPLY_KMEANS(dropoff_lat, dropoff_lon USING PARAMETERS model_name='v_kmeans_model') AS dropoff_cluster "
-                "FROM clean_trips",
+                "SELECT c.trip_id, "
+                f"APPLY_KMEANS((c.pickup_lat - s.mean_lat) / NULLIF(s.std_lat, 0), "
+                f"             (c.pickup_lon - s.mean_lon) / NULLIF(s.std_lon, 0) "
+                f"             USING PARAMETERS model_name='{self.km_id}') AS pickup_cluster, "
+                f"APPLY_KMEANS((c.dropoff_lat - s.mean_lat) / NULLIF(s.std_lat, 0), "
+                f"             (c.dropoff_lon - s.mean_lon) / NULLIF(s.std_lon, 0) "
+                f"             USING PARAMETERS model_name='{self.km_id}') AS dropoff_cluster "
+                "FROM clean_trips c CROSS JOIN v_coord_stats s",
             )
             return {"rows_processed": vc.count(self.conn, "trip_zones")}
 
-        self._bench("cluster", run, model_id="v_kmeans_model", model_type="kmeans")
+        self._bench("cluster", run, model_id=self.km_id, model_type="kmeans")
 
     def stage_features(self):
         def run():
@@ -155,21 +188,21 @@ class Pipeline:
         n_train = vc.count(self.conn, "trip_features_train")
 
         def train_lr():
-            vc.sql(self.conn, "DROP MODEL IF EXISTS v_lr_model")
-            vc.sql(self.conn, f"SELECT LINEAR_REG('v_lr_model', 'trip_features_train', 'fare_amount', '{FEATURES}')")
+            vc.sql(self.conn, f"DROP MODEL IF EXISTS {self.lr_id}")
+            vc.sql(self.conn, f"SELECT LINEAR_REG('{self.lr_id}', 'trip_features_train', 'fare_amount', '{FEATURES}')")
             return {"rows_processed": n_train}
 
         def train_rf():
-            vc.sql(self.conn, "DROP MODEL IF EXISTS v_rf_model")
+            vc.sql(self.conn, f"DROP MODEL IF EXISTS {self.rf_id}")
             vc.sql(
                 self.conn,
-                f"SELECT RF_REGRESSOR('v_rf_model', 'trip_features_train', 'fare_amount', '{FEATURES}' "
+                f"SELECT RF_REGRESSOR('{self.rf_id}', 'trip_features_train', 'fare_amount', '{FEATURES}' "
                 "USING PARAMETERS ntree=10, max_depth=6, sampling_size=0.8)",
             )
             return {"rows_processed": n_train}
 
-        self._bench("train", train_lr, model_id="v_lr_model", model_type="linear_regression")
-        self._bench("train", train_rf, model_id="v_rf_model", model_type="random_forest")
+        self._bench("train", train_lr, model_id=self.lr_id, model_type="linear_regression")
+        self._bench("train", train_rf, model_id=self.rf_id, model_type="random_forest")
 
     def stage_predict(self):
         vc.drop(self.conn, "trip_features_test", "predictions")
@@ -184,8 +217,8 @@ class Pipeline:
         def pred_lr():
             vc.sql(
                 self.conn,
-                f"INSERT INTO predictions SELECT trip_id, 'v_lr_model', "
-                f"PREDICT_LINEAR_REG({FEATURES} USING PARAMETERS model_name='v_lr_model'), fare_amount "
+                f"INSERT INTO predictions SELECT trip_id, '{self.lr_id}', "
+                f"PREDICT_LINEAR_REG({FEATURES} USING PARAMETERS model_name='{self.lr_id}'), fare_amount "
                 "FROM trip_features_test",
             )
             return {"rows_processed": n_test}
@@ -193,14 +226,14 @@ class Pipeline:
         def pred_rf():
             vc.sql(
                 self.conn,
-                f"INSERT INTO predictions SELECT trip_id, 'v_rf_model', "
-                f"PREDICT_RF_REGRESSOR({FEATURES} USING PARAMETERS model_name='v_rf_model'), fare_amount "
+                f"INSERT INTO predictions SELECT trip_id, '{self.rf_id}', "
+                f"PREDICT_RF_REGRESSOR({FEATURES} USING PARAMETERS model_name='{self.rf_id}'), fare_amount "
                 "FROM trip_features_test",
             )
             return {"rows_processed": n_test}
 
-        self._bench("predict", pred_lr, model_id="v_lr_model", model_type="linear_regression")
-        self._bench("predict", pred_rf, model_id="v_rf_model", model_type="random_forest")
+        self._bench("predict", pred_lr, model_id=self.lr_id, model_type="linear_regression")
+        self._bench("predict", pred_rf, model_id=self.rf_id, model_type="random_forest")
 
     def stage_evaluate(self):
         rows = vc.run_sql_file(self.conn, "04_metrics.sql")
