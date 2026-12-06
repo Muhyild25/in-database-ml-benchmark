@@ -49,7 +49,8 @@ Herkes **kendi sisteminin klasöründeki** dosyaları kullanır. Sistem dosyalar
 | `dropoff_cluster` | İniş noktasının kümesi |
 
 - K-means **yalnızca eğitim kümesinin** (`split_set = 'train'`) biniş ve iniş koordinatlarıyla eğitilir.
-- Koordinatlar standartlaştırılır, k = 20, en fazla 20 iterasyon, seed = 42 (Bölüm 7.3).
+- Koordinatlar standartlaştırılır, **k = 8**, en fazla 20 iterasyon, seed = 42 (Bölüm 7.3).
+- k = 8, dirsek analizi sonucunda ekip kararıyla seçildi (raporun ilk sürümünde 20 idi). Analiz: `notebooks/elbow_k_secimi.ipynb`.
 - Eğitilen model **tüm yolculuklara** (train + test) uygulanır.
 
 **`predictions`** (Bölüm 8.3)
