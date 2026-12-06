@@ -67,11 +67,18 @@ Bu kısım ortak SQL'lerde yoktur, her sistemin kendi adımıdır. Karşılaşt�
 
 Karşılaştırmada üç sistemde de aynı formül kullanılsın diye metrikler sistemin kendi fonksiyonlarıyla değil, `04_metrics.sql` ile hesaplanır (FR-13).
 
+BigQuery ML'ye özel notlar:
+
+- **Seed yok:** `KMEANS` ve `RANDOM_FOREST_REGRESSOR` için BigQuery ML'de seed parametresi bulunmuyor, bu yüzden seed = 42 BigQuery'de uygulanamıyor. K-means `kmeans_init_method = 'KMEANS++'` ile, RF `subsample = 0.8` ile çalışır. Tekrarlanan eğitimlerde sonuçlar çok az farklı çıkabilir.
+- **Küme numaraları:** `ML.PREDICT` küme numarasını 1'den başlatır (`CENTROID_ID`). Diğer iki sistemle aynı olsun diye `trip_zones` oluşturulurken `CENTROID_ID - 1` yazılır (0–7).
+- **Standartlaştırma:** K-means'te `standardize_features = TRUE` kullanılır, ölçekleme parametreleri modelin içinde saklanır ve `ML.PREDICT` aynı ölçeklemeyi uygular.
+- **Kendi ayrımı kapalı:** Train/test ayrımı `split_set` kolonuyla yapıldığı için LR ve RF'de `data_split_method = 'NO_SPLIT'` kullanılır.
+
 ## 6. Doğrulanması gerekenler
 
 - [ ] Kinetica: `TIMESTAMPDIFF`, `HOUR`, `DAYOFWEEK` ve CTAS söz dizimi (Hakan)
 - [x] Parquet dosyasında tarih kolonlarının tarih tipinde kaydedilmesi (Muhammed)
-- [ ] BigQuery: tarih kolonlarının DATETIME tipinde yüklendiği (Eren)
+- [x] BigQuery: tarih kolonlarının DATETIME tipinde yüklendiği (Eren). Parquet'teki `timestamp[us]` kolonlar BigQuery'ye `TIMESTAMP` olarak yükleniyor. `systems/bigquery/load_raw_trips.py` bunları `raw_trips` oluşturulurken `CAST(... AS DATETIME)` ile çeviriyor, saat kayması yok. 1M veride 01–04 dosyaları değişiklik yapılmadan çalıştı: 970.860 temiz satır, 03'teki bütün kontroller 0.
 - [ ] Vertica: dosyaların değişiklik yapılmadan çalıştığı (Cem)
 
 Doğrulandıkça bu listeyi güncelleyin. Bir fonksiyon beklenenden farklı çalışırsa tablo 1'e not düşün.
