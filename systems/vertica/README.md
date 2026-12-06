@@ -55,5 +55,5 @@ Outputs (not tracked): `benchmark/results/benchmark_results_vertica.csv`, `bench
 ## Decisions to document in the report
 
 - **Load** uses Vertica's native `COPY ... FROM LOCAL` with `REJECTED DATA` and `EXCEPTIONS` logging for row-level error isolation.
-- **Clustering (`KMEANS`)** trains on `clean_trips` (`split_set = 'train'`) with `k = 8`, `max_iterations = 20`, and applies cluster IDs (`APPLY_KMEANS`) to both pickup and drop-off coordinates into `trip_zones`.
-- **In-Database ML** runs completely inside Vertica via `LINEAR_REG` and `RF_REGRESSOR` (`ntree = 10`, `max_depth = 6`, `sampling_size = 0.8`) without exporting data to Python.
+- **Clustering (`KMEANS`)** trains on standardized (`z-score`) pickup + drop-off coordinates from `clean_trips` (`split_set = 'train'`) with `k = 8`, `max_iterations = 20`, and applies 0-indexed cluster IDs (`APPLY_KMEANS`) to both pickup and drop-off points into `trip_zones` (aligned with Kinetica and BigQuery).
+- **In-Database ML** runs completely inside Vertica via `LINEAR_REG` and `RF_REGRESSOR` (`ntree = 10`, `max_depth = 6`, `sampling_size = 0.8`) using the shared 18 `FEATURES` columns and `vertica_<lr|rf>_<s|m|l>` model naming.
