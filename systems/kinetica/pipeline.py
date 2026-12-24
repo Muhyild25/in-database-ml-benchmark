@@ -97,11 +97,14 @@ class Pipeline:
 
     # ---------------------------------------------------------- olcum sarmali
     def bench(self, stage, fn, model_id="", model_type="", notes=""):
-        errors = []
+        errors, runs = [], []
 
         def wrapped():
+            t = time.perf_counter()
             try:
-                return fn()
+                meta = fn()
+                runs.append((round(time.perf_counter() - t, 3), meta))
+                return meta
             except Exception:
                 errors.append(traceback.format_exc())
                 raise
@@ -114,7 +117,8 @@ class Pipeline:
             raise RuntimeError(f"[{stage} {model_id}] hata:\n{errors[-1]}")
         med = summary["median_sec"]
         log(f"  {stage:9s} {model_id:16s} medyan {med if med is not None else '-'} s "
-            f"| tekrarlar {summary['times']} | {summary['meta']}")
+            f"| isinma {[r[0] for r in runs[:self.warmup]]} | tekrarlar {summary['times']} "
+            f"| {runs[-1][1] if runs else {}}")
         return summary
 
     # ---------------------------------------------------------- asamalar
@@ -150,16 +154,20 @@ class Pipeline:
 
     def cluster(self):
         db = self.db
-        kc.drop(db, "trip_zones", "zone_centroids")
+        kc.drop(db, "trip_zones", "zone_centroids", "zone_centroids_stage")
         kc.sql(db, """CREATE TABLE trip_zones (
             trip_id BIGINT NOT NULL, pickup_cluster INT NOT NULL, dropoff_cluster INT NOT NULL,
             SHARD_KEY (trip_id))""")
-        kc.sql(db, """CREATE REPLICATED TABLE zone_centroids (
-            cluster_id INT NOT NULL, center_lat DOUBLE, center_lon DOUBLE)""")
+        # UDF replicated tabloya yazamaz (E/Eepc:187): once normal ara tablo, sonra aktarim
+        for ddl in ("CREATE TABLE zone_centroids_stage", "CREATE REPLICATED TABLE zone_centroids"):
+            kc.sql(db, ddl + " (cluster_id INT NOT NULL, center_lat DOUBLE, center_lon DOUBLE)")
         res = kc.run_udf(db, kc.PROC_KMEANS, inputs=["clean_trips"],
-                         outputs=["trip_zones", "zone_centroids"], params=KMEANS,
+                         outputs=["trip_zones", "zone_centroids_stage"], params=KMEANS,
                          input_columns={"clean_trips": ["trip_id", "pickup_lat", "pickup_lon",
                                                         "dropoff_lat", "dropoff_lon", "split_set"]})
+        kc.sql(db, """INSERT INTO zone_centroids (cluster_id, center_lat, center_lon)
+                      SELECT cluster_id, center_lat, center_lon FROM zone_centroids_stage""")
+        kc.drop(db, "zone_centroids_stage")
         self.last["cluster"] = res
         return {"rows_processed": kc.count(db, "trip_zones"),
                 "wcss": kc.seg_sum(res, "_wcss"),
@@ -171,14 +179,14 @@ class Pipeline:
 
     def validate(self):
         rows = kc.run_sql_file(self.db, "03_validation.sql")
-        bad = [r for r in rows if str(r.get("beklenen")) == "0" and int(r.get("deger") or 0) != 0]
+        bad = [r for r in rows if str(r.get("beklenen")) == "0" and float(r.get("deger") or 0) != 0]
         out = kc.RESULTS_DIR / f"kinetica_validation_{self.letter}.csv"
         kc.RESULTS_DIR.mkdir(parents=True, exist_ok=True)
         pd.DataFrame(rows).to_csv(out, index=False)
         for r in rows:
-            flag = "" if str(r.get("beklenen")) != "0" else ("OK" if int(r["deger"]) == 0 else "HATA")
+            flag = "" if str(r.get("beklenen")) != "0" else ("OK" if float(r["deger"] or 0) == 0 else "HATA")
             log(f"  {r['kontrol']:40s} {r['deger']:>10} {flag}")
-        clean_n = next((int(r["deger"]) for r in rows if r["kontrol"].startswith("3b_")), None)
+        clean_n = next((int(float(r["deger"])) for r in rows if r["kontrol"].startswith("3b_")), None)
         if self.size == 1:
             log(f"  1M icin beklenen temiz satir 970860 -> Kinetica {clean_n} "
                 f"{'AYNI' if clean_n == 970860 else 'FARKLI'}")
@@ -219,6 +227,8 @@ class Pipeline:
 
     def evaluate(self, model_id):
         rows = kc.run_sql_file(self.db, "04_metrics.sql")
+        for x in rows:  # DECIMAL sonuclar metin gelebilir
+            x.update({k: float(x[k]) for k in ("rmse", "mae", "r2")})
         self.last["metrics"] = rows
         r = next(x for x in rows if x["model_id"] == model_id)
         return {"rows_processed": int(r["n"]), "rmse": r["rmse"], "mae": r["mae"], "r2": r["r2"]}
