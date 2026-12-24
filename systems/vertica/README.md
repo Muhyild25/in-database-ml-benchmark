@@ -63,5 +63,8 @@ Outputs (not tracked): `benchmark/results/benchmark_results_vertica.csv`.
 ## Decisions to document in the report
 
 - **Load** uses Vertica's native `COPY ... FROM LOCAL` with `REJECTED DATA` and `EXCEPTIONS` logging for row-level error isolation.
-- **Clustering (`KMEANS`)** trains on standardized (`z-score`) pickup + drop-off coordinates from `clean_trips` (`split_set = 'train'`) with `k = 8`, `max_iterations = 20`, and applies 0-indexed cluster IDs (`APPLY_KMEANS` via `v_pickup_z` / `v_dropoff_z` column projections) into `trip_zones` (aligned with Kinetica and BigQuery).
-- **In-Database ML** runs completely inside Vertica via `LINEAR_REG` and `RF_REGRESSOR` (`ntree = 10`, `max_depth = 6`, `sampling_size = 0.8`) using the shared 18 `FEATURES` columns and `vertica_<lr|rf>_<s|m|l>` model naming.
+- **Clustering (`KMEANS`)** trains on standardized (`z-score`) pickup + drop-off coordinates from `clean_trips` (`split_set = 'train'`) with `k = 8`, `max_iterations = 20`, and applies 0-indexed cluster IDs (`APPLY_KMEANS` via `v_pickup_z` / `v_dropoff_z` column projections) into `trip_zones` (aligned with Kinetica and BigQuery). The centers are written to `zone_centroids` in latitude / longitude; this is part of the measured `cluster` time.
+- **In-Database ML** runs completely inside Vertica via `LINEAR_REG` and `RF_REGRESSOR` (`ntree = 10`, `max_depth = 6`, `sampling_size = 0.8`, and `mtry = 18`, `max_breadth = 64`, `min_leaf_size = 1` to match the scikit-learn defaults used by Kinetica) using the shared 18 `FEATURES` columns and `vertica_<lr|rf>_<s|m|l>` model naming.
+- **Model registry:** each trained model is recorded in `model_registry` (not part of the measured time).
+- **Data size:** `--size 1` / `--size 2` load only rows with `size_bucket <= size`. `COPY` cannot filter rows, so a filtered CSV is written next to the source once, before timing starts.
+- **Timing scope:** the train / test tables are created before the train and predict timers start; in Kinetica this split happens inside the measured UDF call.

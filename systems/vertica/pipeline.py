@@ -3,10 +3,10 @@ Vertica uctan uca is akisi, ortak SQL ve ortak olcum araciyla.
 
   load     : CSV -> raw_trips                         (COPY FROM LOCAL)
   clean    : common/sql/vertica/01_clean_trips.sql    -> clean_trips
-  cluster  : Vertica KMEANS + APPLY_KMEANS            -> trip_zones (binis+inis, standartlastirilmis)
+  cluster  : Vertica KMEANS + APPLY_KMEANS            -> trip_zones, zone_centroids (binis+inis, standartlastirilmis)
   features : common/sql/vertica/02_trip_features.sql  -> zone_hour_speed, trip_features
   validate : common/sql/vertica/03_validation.sql     (kontrol)
-  train    : LINEAR_REG ve RF_REGRESSOR               -> vertica_<lr|rf>_<s|m|l>
+  train    : LINEAR_REG ve RF_REGRESSOR               -> vertica_<lr|rf>_<s|m|l>, model_registry
   predict  : PREDICT_LINEAR_REG / PREDICT_RF_REGRESSOR -> predictions
   evaluate : common/sql/vertica/04_metrics.sql        -> RMSE, MAE, R2
 
@@ -15,6 +15,7 @@ Kullanim (repo kokunden):
   python systems\vertica\pipeline.py --size 1 --stages clean,cluster --repeats 0
 """
 import argparse
+import json
 import sys
 import traceback
 from datetime import datetime
@@ -66,6 +67,11 @@ FEATURES = (
     "is_jfk, is_lga, is_ewr, passenger_count, "
     "pickup_cluster, dropoff_cluster, zone_hour_avg_speed_kmh"
 )
+
+
+K = 8
+RF_PARAMS = {"ntree": 10, "max_depth": 6, "sampling_size": 0.8,
+             "mtry": 18, "max_breadth": 64, "min_leaf_size": 1}
 
 
 def sized_csv(csv_path, size):
@@ -157,7 +163,8 @@ class Pipeline:
 
     def stage_cluster(self):
         def run():
-            vc.drop(self.conn, "v_coord_stats", "v_train_coords_scaled", "v_pickup_z", "v_dropoff_z", "trip_zones")
+            vc.drop(self.conn, "v_coord_stats", "v_train_coords_scaled", "v_pickup_z", "v_dropoff_z",
+                    "v_centers_z", "trip_zones", "zone_centroids")
             vc.sql(self.conn, f"DROP MODEL IF EXISTS {self.km_id}")
 
             vc.sql(
@@ -186,7 +193,7 @@ class Pipeline:
 
             vc.sql(
                 self.conn,
-                f"SELECT KMEANS('{self.km_id}', 'v_train_coords_scaled', 'lat_z, lon_z', 8 "
+                f"SELECT KMEANS('{self.km_id}', 'v_train_coords_scaled', 'lat_z, lon_z', {K} "
                 "USING PARAMETERS max_iterations=20)",
             )
 
@@ -213,9 +220,35 @@ class Pipeline:
                 f"  SELECT trip_id, APPLY_KMEANS(lat_z, lon_z USING PARAMETERS model_name='{self.km_id}') AS dropoff_cluster FROM v_dropoff_z"
                 ") d ON d.trip_id = p.trip_id",
             )
+            self._zone_centroids()
             return {"rows_processed": vc.count(self.conn, "trip_zones")}
 
         self._bench("cluster", run, model_id=self.km_id, model_type="kmeans")
+        n = int(vc.scalar(self.conn, "SELECT COUNT(DISTINCT cluster_id) FROM zone_centroids"))
+        if n != K:
+            raise RuntimeError(f"zone_centroids icinde {n} kume var, {K} bekleniyordu")
+
+    def _zone_centroids(self):
+        """Model merkezlerini enlem / boylama cevirip zone_centroids tablosuna yazar.
+
+        Merkez satirlarinin sirasina guvenilmez: cluster_id, merkezin kendisine
+        APPLY_KMEANS uygulanarak bulunur, boylece trip_zones ile ayni numarayi alir.
+        """
+        centers = vc.query(
+            self.conn,
+            f"SELECT GET_MODEL_ATTRIBUTE(USING PARAMETERS model_name='{self.km_id}', attr_name='centers')",
+        )
+        vc.sql(self.conn, "CREATE TABLE v_centers_z (lat_z DOUBLE PRECISION, lon_z DOUBLE PRECISION)")
+        for r in centers:
+            vc.sql(self.conn, f"INSERT INTO v_centers_z VALUES ({float(r['lat_z'])!r}, {float(r['lon_z'])!r})")
+        vc.sql(
+            self.conn,
+            "CREATE TABLE zone_centroids AS "
+            "SELECT z.cluster_id, z.lat_z * s.std_lat + s.mean_lat AS center_lat, "
+            "z.lon_z * s.std_lon + s.mean_lon AS center_lon FROM ("
+            f"  SELECT lat_z, lon_z, APPLY_KMEANS(lat_z, lon_z USING PARAMETERS model_name='{self.km_id}') AS cluster_id FROM v_centers_z"
+            ") z CROSS JOIN v_coord_stats s",
+        )
 
     def stage_features(self):
         def run():
@@ -244,13 +277,33 @@ class Pipeline:
             vc.sql(
                 self.conn,
                 f"SELECT RF_REGRESSOR('{self.rf_id}', 'trip_features_train', 'fare_amount', '{FEATURES}' "
-                "USING PARAMETERS ntree=10, max_depth=6, sampling_size=0.8, "
-                "mtry=18, max_breadth=64, min_leaf_size=1)",
+                f"USING PARAMETERS {', '.join(f'{k}={v}' for k, v in RF_PARAMS.items())})",
             )
             return {"rows_processed": n_train}
 
         self._bench("train", train_lr, model_id=self.lr_id, model_type="linear_regression")
+        self._register_model(self.lr_id, "linear_regression", {}, n_train)
         self._bench("train", train_rf, model_id=self.rf_id, model_type="random_forest")
+        self._register_model(self.rf_id, "random_forest", RF_PARAMS, n_train)
+
+    def _register_model(self, model_id, algorithm, hyperparams, train_rows):
+        """Modeli model_registry'ye yazar (Kinetica ve BigQuery ile ayni kolonlar, sureye dahil degil)."""
+        if not int(vc.scalar(self.conn, f"SELECT COUNT(*) FROM models WHERE model_name = '{model_id}'")):
+            raise RuntimeError(f"{model_id} egitilemedi, sonuc CSV'sindeki notes kolonuna bakin")
+        vc.sql(
+            self.conn,
+            "CREATE TABLE IF NOT EXISTS model_registry ("
+            "model_id VARCHAR(32) NOT NULL, dbms VARCHAR(16), algorithm VARCHAR(32), "
+            "target VARCHAR(16), size_bucket INT, hyperparams VARCHAR(256), "
+            "train_rows BIGINT, trained_at TIMESTAMP, dbms_version VARCHAR(64))",
+        )
+        vc.sql(self.conn, f"DELETE FROM model_registry WHERE model_id = '{model_id}'")
+        vc.sql(
+            self.conn,
+            f"INSERT INTO model_registry VALUES ('{model_id}', '{SYSTEM}', '{algorithm}', 'fare_amount', "
+            f"{self.size}, '{json.dumps(hyperparams)}', {train_rows}, '{datetime.now():%Y-%m-%d %H:%M:%S}', "
+            f"'{self.ver}')",
+        )
 
     def stage_predict(self):
         vc.drop(self.conn, "trip_features_test", "predictions")
