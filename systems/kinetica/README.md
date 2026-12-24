@@ -66,7 +66,7 @@ python systems\kinetica\pipeline.py --size 1 --csv data\prepared\raw_trips_S_1M.
 python systems\kinetica\pipeline.py --size 1 --stages clean,cluster,features,validate --repeats 0
 ```
 
-For 3M / ~10M use `--size 2` / `--size 3` with `data\prepared\raw_trips_kinetica.csv`; rows are filtered by `size_bucket`.
+For 3M / ~10M use `--size 2` / `--size 3` with `data\prepared\raw_trips_kinetica.csv`; rows are filtered by `size_bucket` into a separate CSV before timing starts.
 
 Outputs (not tracked): `benchmark/results/benchmark_results_kinetica.csv`, `kinetica_pipeline_last.txt`, `kinetica_validation_<s|m|l>.csv`.
 
