@@ -14,6 +14,7 @@ SQL_DIR = REPO / "common" / "sql" / "kinetica"
 UDF_DIR = HERE / "udf"
 RESULTS_DIR = REPO / "benchmark" / "results"
 
+DEFAULT_SCHEMA = "ki_home"  # sema belirtilmeden olusturulan tablolarin semasi
 UDF_ENV = "udfe_ml"
 PROC_KMEANS = "kin_kmeans"
 PROC_REGRESS = "kin_regress"
@@ -120,13 +121,46 @@ def register_proc(db, proc, filename):
                          options={"set_environment": UDF_ENV}), f"create_proc {proc}")
 
 
+_COLUMN_MODE = None  # calisan bicim ilk cagrida bulunur, sonra hep o kullanilir
+
+
+def _execute_proc(db, proc, inputs, outputs, params, input_columns):
+    """Kinetica kolon listesinde tablo adini sema ile bekliyor (ki_home.tablo).
+
+    Sirasiyla sema'li ad, yalin ad ve kolon listesi olmadan (tum kolonlar) denenir.
+    """
+    global _COLUMN_MODE
+    modes = {
+        "qualified": lambda t: t if "." in t else f"{DEFAULT_SCHEMA}.{t}",
+        "plain": lambda t: t,
+        "all_columns": lambda t: t,
+    }
+    order = [_COLUMN_MODE] if _COLUMN_MODE else (list(modes) if input_columns else ["plain"])
+    last = None
+    for mode in order:
+        name = modes[mode]
+        cols = {} if mode == "all_columns" else {name(t): c for t, c in input_columns.items()}
+        try:
+            resp = check(db.execute_proc(proc_name=proc, params=params, bin_params={},
+                                         input_table_names=[name(t) for t in inputs],
+                                         input_column_names=cols,
+                                         output_table_names=list(outputs), options={}),
+                         f"execute_proc {proc}")
+        except Exception as e:
+            last = e
+            if "input table list" in str(e) or "not exist" in str(e) or "not found" in str(e):
+                continue
+            raise
+        if input_columns and _COLUMN_MODE is None:
+            _COLUMN_MODE = mode
+            print(f"    (UDF kolon secimi: {mode})", flush=True)
+        return resp
+    raise last
+
+
 def run_udf(db, proc, inputs, outputs=(), params=None, input_columns=None, poll=0.5):
     """execute_proc + bitene kadar bekle. Segment sonuclarini birlestirip dondurur."""
-    resp = check(db.execute_proc(proc_name=proc, params=params or {}, bin_params={},
-                                 input_table_names=list(inputs),
-                                 input_column_names=input_columns or {},
-                                 output_table_names=list(outputs), options={}),
-                 f"execute_proc {proc}")
+    resp = _execute_proc(db, proc, inputs, outputs, params or {}, input_columns or {})
     run_id = resp["run_id"]
     status = "running"
     while status in ("running", "none"):

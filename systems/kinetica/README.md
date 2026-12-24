@@ -37,6 +37,12 @@ Constraints: in-memory, so data size is bounded by RAM; no GPU, so Kinetica's GP
    `Could not change group of proc directory '/opt/gpudb/procs/...' (Operation not permitted)`.
    The `--uid` option in the help text is not parsed by the script, so the file has to be edited.
 3. `.\kinetica.bat start` and set the admin password. Then limit the container: `docker update --memory 9g --memory-swap 9g kinetica`.
+   **Later starts:** do not use `kinetica.bat start` again. It looks for the latest image and recreates the container, which drops the memory limit and can change the version. Use:
+   ```powershell
+   docker start kinetica
+   docker exec kinetica /opt/gpudb/core/bin/gpudb start
+   docker exec kinetica /opt/gpudb/core/bin/gpudb wait-for-running
+   ```
 4. `.env` in the repository root (never committed):
    ```
    KINETICA_URL=http://localhost:9191

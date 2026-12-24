@@ -12,13 +12,12 @@ Kurallar (Gereksinim 7.3, common/sql/README.md):
 import time
 
 import numpy as np
-import pandas as pd
 from kinetica_proc import ProcData
 from sklearn.cluster import KMeans
 from sklearn.metrics import davies_bouldin_score
 from sklearn.preprocessing import StandardScaler
 
-from udf_common import read_col, seg_prefix, write_df
+from udf_common import read_col, seg_prefix, write_columns
 
 t0 = time.perf_counter()
 proc_data = ProcData()
@@ -43,6 +42,9 @@ plon = read_col(tin, "pickup_lon", np.float64)
 dlat = read_col(tin, "dropoff_lat", np.float64)
 dlon = read_col(tin, "dropoff_lon", np.float64)
 train = read_col(tin, "split_set", object) == "train"
+# Kinetica satir sirasini garanti etmez. Seed'in ayni sonucu vermesi icin sabit sira sart (NFR-02).
+order = np.argsort(trip_id, kind="stable")
+trip_id, plat, plon, dlat, dlon, train = (a[order] for a in (trip_id, plat, plon, dlat, dlon, train))
 t_read = time.perf_counter()
 
 pick = np.column_stack([plat, plon])
@@ -58,12 +60,12 @@ p_cl = km.predict(scaler.transform(pick)).astype(np.int32)
 d_cl = km.predict(scaler.transform(drop)).astype(np.int32)
 t_pred = time.perf_counter()
 
-write_df(proc_data, proc_data.output_data[0], pd.DataFrame({
-    "trip_id": trip_id, "pickup_cluster": p_cl, "dropoff_cluster": d_cl}))
+write_columns(proc_data.output_data[0], {
+    "trip_id": trip_id, "pickup_cluster": p_cl, "dropoff_cluster": d_cl})
 centers = scaler.inverse_transform(km.cluster_centers_)
-write_df(proc_data, proc_data.output_data[1], pd.DataFrame({
+write_columns(proc_data.output_data[1], {
     "cluster_id": np.arange(K, dtype=np.int32),
-    "center_lat": centers[:, 0], "center_lon": centers[:, 1]}))
+    "center_lat": centers[:, 0], "center_lon": centers[:, 1]})
 t_write = time.perf_counter()
 
 # Davies-Bouldin, egitim noktalarindan seed'li ornekle (tam veride O(n) ama yavas)

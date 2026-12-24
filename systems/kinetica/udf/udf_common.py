@@ -1,4 +1,4 @@
-"""UDF icinde kullanilan kucuk yardimcilar (kinetica_proc tablolari <-> numpy/pandas)."""
+"""UDF icinde kullanilan kucuk yardimcilar (kinetica_proc tablolari <-> numpy)."""
 import numpy as np
 
 
@@ -14,19 +14,11 @@ def read_col(table, name, dtype):
     return np.array([c[i] for i in range(n)], dtype=dtype)
 
 
-def write_df(proc_data, table, df):
-    """DataFrame'i cikti tablosuna yazar (kolon adlari tabloyla ayni olmali)."""
-    table.size = len(df)
-    try:
-        proc_data.from_df(df, table)
-        return
-    except Exception:
-        pass
-    for name in df.columns:
-        out = table[name]
-        vals = df[name].tolist()
-        for i, v in enumerate(vals):
-            out[i] = v
+def write_columns(table, columns):
+    """{kolon: numpy dizisi} sozlugunu cikti tablosuna yazar (adlar tabloyla ayni olmali)."""
+    table.size = len(next(iter(columns.values())))
+    for name, values in columns.items():
+        table[name][:] = values.tolist()
 
 
 def seg_prefix(proc_data):
