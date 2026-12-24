@@ -18,12 +18,13 @@ def connect():
             load_dotenv(p)
             break
     return vertica_python.connect(
-        host=os.environ.get("VERTICA_HOST", "localhost"),
+        host=os.environ.get("VERTICA_HOST", "127.0.0.1"),
         port=int(os.environ.get("VERTICA_PORT", "5433")),
         database=os.environ.get("VERTICA_DB", "vertica_db"),
         user=os.environ.get("VERTICA_USER", "dbadmin"),
         password=os.environ.get("VERTICA_PASS", ""),
         autocommit=True,
+        tlsmode="disable",
     )
 
 
