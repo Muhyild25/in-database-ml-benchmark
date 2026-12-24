@@ -68,6 +68,39 @@ FEATURES = (
 )
 
 
+def sized_csv(csv_path, size):
+    """Yalnizca size_bucket <= size satirlarini iceren CSV'nin yolunu dondurur.
+
+    COPY satir suzemedigi icin suzme yuklemeden ONCE yapilir ve sureye dahil DEGILDIR.
+    Dosyada fazla satir yoksa (ornegin raw_trips_S_1M.csv) dosyanin kendisi kullanilir.
+    """
+    src = Path(csv_path)
+    if size == 3:
+        return src
+
+    def bucket(line):
+        return int(line.rstrip().rsplit(b",", 1)[1])
+
+    with open(src, "rb") as f:
+        header = f.readline()
+        if header.rstrip().rsplit(b",", 1)[-1] != b"size_bucket":
+            raise ValueError(f"{src}: son kolon size_bucket olmali")
+        if all(bucket(line) <= size for line in f if line.strip()):
+            return src
+
+    out = src.with_name(f"{src.stem}_size{size}.csv")
+    if out.exists() and out.stat().st_mtime >= src.stat().st_mtime:
+        print(f"Suzulmus CSV hazir: {out}")
+        return out
+    print(f"CSV suzuluyor (size_bucket <= {size}): {out}")
+    tmp = out.with_suffix(".tmp")
+    with open(src, "rb") as f, open(tmp, "wb") as g:
+        g.write(f.readline())
+        g.writelines(line for line in f if line.strip() and bucket(line) <= size)
+    tmp.replace(out)
+    return out
+
+
 class Pipeline:
     def __init__(self, conn, size, csv_path, warmup, repeats):
         self.conn = conn
@@ -96,17 +129,24 @@ class Pipeline:
         )
 
     def stage_load(self):
+        csv_path = sized_csv(self.csv_path, self.size)
+
         def run():
             vc.drop(self.conn, "raw_trips")
             vc.sql(self.conn, RAW_DDL)
             vc.sql(
                 self.conn,
-                f"COPY raw_trips FROM LOCAL '{self.csv_path}' DELIMITER ',' SKIP 1 "
+                f"COPY raw_trips FROM LOCAL '{csv_path}' DELIMITER ',' SKIP 1 "
                 "REJECTED DATA '/tmp/vertica_rejected.txt' EXCEPTIONS '/tmp/vertica_exceptions.txt'",
             )
             return {"rows_processed": vc.count(self.conn, "raw_trips")}
 
         self._bench("load", run)
+        if vc.count(self.conn, "raw_trips") == 0:
+            raise RuntimeError("raw_trips bos: yukleme basarisiz, sonuc CSV'sindeki notes kolonuna bakin")
+        extra = int(vc.scalar(self.conn, f"SELECT COUNT(*) FROM raw_trips WHERE size_bucket > {self.size}"))
+        if extra:
+            raise RuntimeError(f"raw_trips icinde size_bucket > {self.size} olan {extra} satir var")
 
     def stage_clean(self):
         def run():
@@ -117,10 +157,9 @@ class Pipeline:
 
     def stage_cluster(self):
         def run():
-            vc.drop(self.conn, "v_coord_stats", "v_train_coords_scaled", "trip_zones")
+            vc.drop(self.conn, "v_coord_stats", "v_train_coords_scaled", "v_pickup_z", "v_dropoff_z", "trip_zones")
             vc.sql(self.conn, f"DROP MODEL IF EXISTS {self.km_id}")
 
-            # 1) Binis + inis koordinatlarindan ortalama ve standart sapma (yalnizca train)
             vc.sql(
                 self.conn,
                 "CREATE TABLE v_coord_stats AS "
@@ -133,7 +172,6 @@ class Pipeline:
                 ") u",
             )
 
-            # 2) Standartlastirilmis (z-score) egitim koordinatlari
             vc.sql(
                 self.conn,
                 "CREATE TABLE v_train_coords_scaled AS "
@@ -146,25 +184,34 @@ class Pipeline:
                 ") u CROSS JOIN v_coord_stats s",
             )
 
-            # 3) K-means (k=8, 0-indexed) egitimi
             vc.sql(
                 self.conn,
                 f"SELECT KMEANS('{self.km_id}', 'v_train_coords_scaled', 'lat_z, lon_z', 8 "
                 "USING PARAMETERS max_iterations=20)",
             )
 
-            # 4) Ayni olcekleme ile binis ve inis kume ID atamasi
+            vc.sql(
+                self.conn,
+                "CREATE TABLE v_pickup_z AS SELECT c.trip_id, "
+                "(c.pickup_lat - s.mean_lat) / NULLIF(s.std_lat, 0) AS lat_z, "
+                "(c.pickup_lon - s.mean_lon) / NULLIF(s.std_lon, 0) AS lon_z "
+                "FROM clean_trips c CROSS JOIN v_coord_stats s",
+            )
+            vc.sql(
+                self.conn,
+                "CREATE TABLE v_dropoff_z AS SELECT c.trip_id, "
+                "(c.dropoff_lat - s.mean_lat) / NULLIF(s.std_lat, 0) AS lat_z, "
+                "(c.dropoff_lon - s.mean_lon) / NULLIF(s.std_lon, 0) AS lon_z "
+                "FROM clean_trips c CROSS JOIN v_coord_stats s",
+            )
             vc.sql(
                 self.conn,
                 "CREATE TABLE trip_zones AS "
-                "SELECT c.trip_id, "
-                f"APPLY_KMEANS((c.pickup_lat - s.mean_lat) / NULLIF(s.std_lat, 0), "
-                f"             (c.pickup_lon - s.mean_lon) / NULLIF(s.std_lon, 0) "
-                f"             USING PARAMETERS model_name='{self.km_id}') AS pickup_cluster, "
-                f"APPLY_KMEANS((c.dropoff_lat - s.mean_lat) / NULLIF(s.std_lat, 0), "
-                f"             (c.dropoff_lon - s.mean_lon) / NULLIF(s.std_lon, 0) "
-                f"             USING PARAMETERS model_name='{self.km_id}') AS dropoff_cluster "
-                "FROM clean_trips c CROSS JOIN v_coord_stats s",
+                "SELECT p.trip_id, p.pickup_cluster, d.dropoff_cluster FROM ("
+                f"  SELECT trip_id, APPLY_KMEANS(lat_z, lon_z USING PARAMETERS model_name='{self.km_id}') AS pickup_cluster FROM v_pickup_z"
+                ") p JOIN ("
+                f"  SELECT trip_id, APPLY_KMEANS(lat_z, lon_z USING PARAMETERS model_name='{self.km_id}') AS dropoff_cluster FROM v_dropoff_z"
+                ") d ON d.trip_id = p.trip_id",
             )
             return {"rows_processed": vc.count(self.conn, "trip_zones")}
 
@@ -197,7 +244,8 @@ class Pipeline:
             vc.sql(
                 self.conn,
                 f"SELECT RF_REGRESSOR('{self.rf_id}', 'trip_features_train', 'fare_amount', '{FEATURES}' "
-                "USING PARAMETERS ntree=10, max_depth=6, sampling_size=0.8)",
+                "USING PARAMETERS ntree=10, max_depth=6, sampling_size=0.8, "
+                "mtry=18, max_breadth=64, min_leaf_size=1)",
             )
             return {"rows_processed": n_train}
 
