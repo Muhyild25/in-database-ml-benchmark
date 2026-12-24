@@ -66,7 +66,10 @@ if n > 0:
     ids = read_col(tin, "trip_id", np.int64)
     order = np.argsort(ids, kind="stable")
     sel = order[split[order] == ("train" if phase == "train" else "test")]
-    X = np.column_stack([read_col(tin, f, np.float64) for f in features])[sel]
+    # Kolon kolon doldur: tum tabloyu ayrica bellekte tutmadan (10M satirda RAM siniri 9 GB)
+    X = np.empty((len(sel), len(features)), dtype=np.float64)
+    for j, f in enumerate(features):
+        X[:, j] = read_col(tin, f, np.float64)[sel]
     y = read_col(tin, "fare_amount", np.float64)[sel]
     t_read = time.perf_counter()
 

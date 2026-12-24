@@ -17,27 +17,51 @@ Owner: Hakan · Last update: 24 Dec 2026
   | Pickup range | 2016-01-01 … 2016-01-31 |
   | Load time (warm-up run) | 14.5 s (read 1.7 s + insert 12.8 s) |
 
-- **Full pipeline on 1M, end to end in Kinetica** (`pipeline.py --size 1`, 1 warm-up + 3 runs, 24 Dec 2026). Clean rows = 970,860 (776,839 train / 194,021 test), all `03_validation.sql` checks = 0. `TIMESTAMPDIFF`, `HOUR`, `DAYOFWEEK` and CTAS work unchanged.
+- **Measured 1M and 3M runs, end to end in Kinetica** (`pipeline.py --size 1|2`, 1 warm-up + 3 runs each, 24 Dec 2026), Vertica stopped. All `03_validation.sql` checks = 0. `TIMESTAMPDIFF`, `HOUR`, `DAYOFWEEK` and CTAS work unchanged.
 
-  | Stage | Median (s) |
-  | --- | --- |
-  | Load | 8.80 |
-  | Clean | 2.27 |
-  | K-means (k = 8) | 7.03 |
-  | Features | 6.55 |
-  | LR train / predict | 4.97 / 5.74 |
-  | RF train / predict | 11.71 / 6.67 |
-  | Metrics LR / RF | 0.18 / 0.13 |
+  | Rows | 1M | 3M |
+  | --- | ---: | ---: |
+  | Raw | 1,000,207 | 3,000,203 |
+  | Clean | 970,860 | 2,912,598 |
+  | Train | 776,839 | 2,329,711 |
+  | Test | 194,021 | 582,887 |
 
-  | Model | RMSE | MAE | R² |
-  | --- | --- | --- | --- |
-  | Random forest | 3.2741 | 1.8632 | 0.8946 |
-  | Linear regression | 3.3522 | 1.8957 | 0.8895 |
-  | Baseline (train mean) | 10.0845 | 6.6341 | 0.0000 |
+  | Median (s) | 1M | 3M | 1M to 3M |
+  | --- | ---: | ---: | ---: |
+  | Load (13 columns) | 8.80 | 34.40 | 3.9x |
+  | Clean | 2.27 | 5.95 | 2.6x |
+  | K-means (k = 8) | 7.03 | 18.15 | 2.6x |
+  | Features | 6.55 | 22.85 | 3.5x |
+  | LR train | 4.97 | 14.38 | 2.9x |
+  | RF train | 11.71 | 42.01 | 3.6x |
+  | LR predict | 5.74 | 14.60 | 2.5x |
+  | RF predict | 6.67 | 15.42 | 2.3x |
+  | **Total** | **53.74** | **167.76** | **3.1x** |
 
-  K-means: WCSS 377,201.21, Davies-Bouldin 0.7408 (200k-point sample), 11 iterations. WCSS, RMSE, MAE and R² are identical in every repetition.
+  | Model | Metric | 1M | 3M |
+  | --- | --- | ---: | ---: |
+  | Linear regression | RMSE | 3.3522 | 3.3242 |
+  | | MAE | 1.8957 | 1.8922 |
+  | | R² | 0.8895 | 0.8908 |
+  | Random forest | RMSE | 3.2741 | 3.2459 |
+  | | MAE | 1.8632 | 1.8689 |
+  | | R² | 0.8946 | 0.8959 |
+  | Baseline (train mean) | RMSE | 10.0845 | 10.0578 |
 
-- **UDF overhead (KN-4), last measured run:** LR training takes about 5 s as a UDF call, of which 0.33 s is the actual fit and 2.4 s is reading the data in Python. RF: 6.6 s fit out of about 11.7 s.
+  | K-means | 1M | 3M |
+  | --- | ---: | ---: |
+  | WCSS | 377,201.21 | 1,159,146.23 |
+  | Davies-Bouldin (200k-point sample) | 0.7408 | 0.7595 |
+  | Iterations | 11 | 20 (limit) |
+
+  WCSS, RMSE, MAE and R² are identical in every repetition.
+
+- **UDF overhead (KN-4), last measured run:** the model fit is only part of the UDF call; the rest includes starting Python and copying data out of the database.
+
+  | | 1M | 3M |
+  | --- | ---: | ---: |
+  | RF train, whole call (median) | 11.7 s | 42.0 s |
+  | RF fit only (last run) | 6.6 s | 28.3 s |
 
 ## Kinetica limitations found
 
@@ -47,11 +71,12 @@ Owner: Hakan · Last update: 24 Dec 2026
 
 ## Next
 
-- 3M and ~10M runs (`raw_trips_kinetica.csv`), with memory usage.
+- ~10M run (`--size 3`), with memory usage.
 - Kinetica section of the final report and data for the demo app.
 
-## Open decisions (team)
+## Notes for the comparison
 
-- **Model inputs:** Kinetica currently uses all 18 input columns of `trip_features` (`FEATURES` in `pipeline.py`), clusters as numbers. Vertica and BigQuery must use the same list.
-- **Random forest:** 10 trees, depth 6, 80 % sample, seed 42 (updated after PR #4). K-means k = 8. Kinetica uses all 8 cores (`n_jobs=-1`); check what Vertica does.
-- **Timing scope:** Kinetica's `elapsed_sec` for train / predict is the whole UDF call, including starting Python and copying data out of the database.
+- **Model inputs:** the same 18 input columns of `trip_features` are used in Vertica, Kinetica and BigQuery (checked in all three `pipeline.py` files).
+- **Parameters:** K-means k = 8; random forest 10 trees, depth 6, 80 % sample. Same in all three systems. Seed 42 is applied only in Kinetica. RF uses all 8 cores (`n_jobs=-1`).
+- **Timing scope:** Kinetica's `elapsed_sec` for train / predict is the whole UDF call, including starting Python and copying data out of the database. In Vertica the train / test tables are created before the timers start.
+- **Load:** rows are filtered by `size_bucket` before timing starts, as in Vertica. Kinetica loads 13 columns, Vertica 22.

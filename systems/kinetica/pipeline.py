@@ -87,6 +87,38 @@ def log(*a):
     LOG_LINES.append(s)
 
 
+def sized_csv(csv_path, size):
+    """Yalnizca size_bucket <= size satirlarini iceren CSV'nin yolunu dondurur.
+
+    Vertica ile ayni kural: suzme yuklemeden ONCE yapilir, olculen sureye dahil DEGILDIR.
+    Dosyada fazla satir yoksa (ornegin raw_trips_S_1M.csv) dosyanin kendisi kullanilir.
+    """
+    src = Path(csv_path)
+    if size == 3:
+        return src
+
+    def bucket(line):
+        return int(line.rstrip().rsplit(b",", 1)[1])
+
+    with open(src, "rb") as f:
+        header = f.readline()
+        if header.rstrip().rsplit(b",", 1)[-1] != b"size_bucket":
+            raise ValueError(f"{src}: son kolon size_bucket olmali")
+        if all(bucket(line) <= size for line in f if line.strip()):
+            return src
+
+    out = src.with_name(f"{src.stem}_size{size}.csv")
+    if out.exists() and out.stat().st_mtime >= src.stat().st_mtime:
+        return out
+    log(f"CSV suzuluyor (size_bucket <= {size}): {out}")
+    tmp = out.with_suffix(".tmp")
+    with open(src, "rb") as f, open(tmp, "wb") as g:
+        g.write(f.readline())
+        g.writelines(line for line in f if line.strip() and bucket(line) <= size)
+    tmp.replace(out)
+    return out
+
+
 class Pipeline:
     def __init__(self, db, size, csv_path, warmup, repeats):
         self.db, self.size, self.csv = db, size, csv_path
@@ -138,7 +170,6 @@ class Pipeline:
                 df = next(reader)[RAW_COLUMNS]
             except StopIteration:
                 break
-            df = df[df["size_bucket"] <= self.size]
             read_s += time.perf_counter() - t
             t = time.perf_counter()
             if len(df):
@@ -261,6 +292,7 @@ class Pipeline:
             f"isinma {self.warmup} + tekrar {self.repeats}")
         self.ensure_tables()
         if "load" in stages:
+            self.csv = sized_csv(self.csv, self.size)
             self.bench("load", self.load, notes="python insert_df, 13 kolon")
             log(f"    {self.last.get('load')}")
         if "clean" in stages:
