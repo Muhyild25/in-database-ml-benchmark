@@ -120,7 +120,8 @@ def sized_csv(csv_path, size):
 
 
 class Pipeline:
-    def __init__(self, db, size, csv_path, warmup, repeats):
+    def __init__(self, db, size, csv_path, warmup, repeats, models=None):
+        self.models = models or list(MODELS)
         self.db, self.size, self.csv = db, size, csv_path
         self.warmup, self.repeats = warmup, repeats
         self.letter = SIZE_LETTER[size]
@@ -306,7 +307,7 @@ class Pipeline:
         if "validate" in stages:
             log("Dogrulama (03_validation.sql):")
             self.validate()
-        for key in MODELS:
+        for key in self.models:
             mid, (algo, _) = self.model_id(key), MODELS[key]
             if "train" in stages:
                 s = self.bench("train", lambda k=key: self.train(k), model_id=mid, model_type=algo,
@@ -317,7 +318,7 @@ class Pipeline:
                 self.bench("predict", lambda k=key: self.predict(k), model_id=mid,
                            model_type=algo, notes="UDF + INSERT predictions")
         if "evaluate" in stages:
-            for key in MODELS:
+            for key in self.models:
                 mid, (algo, _) = self.model_id(key), MODELS[key]
                 self.bench("evaluate", lambda m=mid: self.evaluate(m), model_id=mid,
                            model_type=algo, notes="common/sql/kinetica/04")
@@ -345,6 +346,7 @@ def main():
     ap.add_argument("--size", type=int, default=1, choices=[1, 2, 3])
     ap.add_argument("--csv", default=None, help="raw_trips_kinetica.csv ya da raw_trips_S_1M.csv")
     ap.add_argument("--stages", default=",".join(ALL_STAGES))
+    ap.add_argument("--models", default=",".join(MODELS), help="lr,rf ya da yalnizca biri")
     ap.add_argument("--warmup", type=int, default=1)
     ap.add_argument("--repeats", type=int, default=3)
     ap.add_argument("--setup", action="store_true", help="UDF ortami + scikit-learn kur, cik")
@@ -362,6 +364,9 @@ def main():
     unknown = set(stages) - set(ALL_STAGES)
     if unknown:
         raise SystemExit(f"Bilinmeyen asama: {unknown}")
+    models = [m.strip() for m in args.models.split(",") if m.strip()]
+    if not models or set(models) - set(MODELS):
+        raise SystemExit(f"Bilinmeyen model: {args.models}")
     csv = args.csv
     if "load" in stages and not csv:
         cands = [kc.REPO / "data" / "prepared" / "raw_trips_kinetica.csv",
@@ -373,7 +378,7 @@ def main():
     # UDF kodu her calistirmada guncel kaydedilir
     kc.register_proc(db, kc.PROC_KMEANS, "udf_kmeans.py")
     kc.register_proc(db, kc.PROC_REGRESS, "udf_regress.py")
-    Pipeline(db, args.size, csv, args.warmup, args.repeats).run(stages)
+    Pipeline(db, args.size, csv, args.warmup, args.repeats, models).run(stages)
 
 
 if __name__ == "__main__":
