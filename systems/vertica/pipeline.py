@@ -136,18 +136,21 @@ class Pipeline:
 
     def stage_load(self):
         csv_path = sized_csv(self.csv_path, self.size)
+        # Kolonlar basliktan okunur: 22 kolonlu (full / S_1M) ve 13 kolonlu (kinetica) CSV ayni kodla yuklenir
+        with open(csv_path, encoding="utf-8") as f:
+            columns = f.readline().strip().split(",")
 
         def run():
             vc.drop(self.conn, "raw_trips")
             vc.sql(self.conn, RAW_DDL)
             vc.sql(
                 self.conn,
-                f"COPY raw_trips FROM LOCAL '{csv_path}' DELIMITER ',' SKIP 1 "
+                f"COPY raw_trips ({', '.join(columns)}) FROM LOCAL '{csv_path}' DELIMITER ',' SKIP 1 "
                 "REJECTED DATA '/tmp/vertica_rejected.txt' EXCEPTIONS '/tmp/vertica_exceptions.txt'",
             )
             return {"rows_processed": vc.count(self.conn, "raw_trips")}
 
-        self._bench("load", run)
+        self._bench("load", run, notes=f"COPY FROM LOCAL, {len(columns)} kolon")
         if vc.count(self.conn, "raw_trips") == 0:
             raise RuntimeError("raw_trips bos: yukleme basarisiz, sonuc CSV'sindeki notes kolonuna bakin")
         extra = int(vc.scalar(self.conn, f"SELECT COUNT(*) FROM raw_trips WHERE size_bucket > {self.size}"))
@@ -335,6 +338,15 @@ class Pipeline:
 
         self._bench("predict", pred_lr, model_id=self.lr_id, model_type="linear_regression")
         self._bench("predict", pred_rf, model_id=self.rf_id, model_type="random_forest")
+
+        # Her tekrar ayni tahminleri yeniden ekler. Kopyalar olcum bittikten sonra silinir (sureye dahil degil).
+        vc.drop(self.conn, "predictions_dedup")
+        vc.sql(self.conn, "CREATE TABLE predictions_dedup AS SELECT DISTINCT * FROM predictions")
+        vc.drop(self.conn, "predictions")
+        vc.sql(self.conn, "ALTER TABLE predictions_dedup RENAME TO predictions")
+        n_pred = vc.count(self.conn, "predictions")
+        if n_pred != 2 * n_test:
+            raise RuntimeError(f"predictions {n_pred} satir, {2 * n_test} bekleniyordu")
 
     def stage_evaluate(self):
         rows = vc.run_sql_file(self.conn, "04_metrics.sql")
