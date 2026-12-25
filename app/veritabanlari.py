@@ -100,7 +100,8 @@ def _yolculuk_sql(y, ondalik):
 def vertica_sorgusu(y, boyut, yedek_hiz):
     # match_by_pos: kolonlar modele adıyla değil sırasıyla bağlanır (varsayılan ada göredir)
     h = BOYUT_HARFI[boyut]
-    kolonlar = ", ".join(GIRDILER)
+    # Vertica modeli saati ondalikli tiple egitildi (EXTRACT(HOUR) boyle verir), tam sayi kabul etmez
+    kolonlar = ", ".join("CAST(pickup_hour AS DOUBLE PRECISION)" if g == "pickup_hour" else g for g in GIRDILER)
     kume = (f"APPLY_KMEANS((y.{{0}}_lat - k.mean_lat) / k.std_lat, (y.{{0}}_lon - k.mean_lon) / k.std_lon\n"
             f"           USING PARAMETERS model_name = 'vertica_kmeans_{h}', match_by_pos = 'true')")
     return f"""WITH yolculuk AS (

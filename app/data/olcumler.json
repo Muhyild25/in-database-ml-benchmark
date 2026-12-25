@@ -105,7 +105,7 @@
     "cluster": 7.03,
     "features": 6.55,
     "train_lr": 4.97,
-    "train_rf": 11.71,
+    "train_rf": 9.6,
     "predict_lr": 5.74,
     "predict_rf": 6.67
    },
@@ -115,7 +115,7 @@
     "cluster": 18.15,
     "features": 22.85,
     "train_lr": 14.38,
-    "train_rf": 42.01,
+    "train_rf": 31.59,
     "predict_lr": 14.6,
     "predict_rf": 15.42
    },

@@ -40,7 +40,7 @@ Her canlı cevap `app/data/kayitli_tahminler.json` dosyasına yazılır. Sunumda
 - Yüklemede Vertica 22, Kinetica 13 kolon aldı. Kinetica veriyi bellekte tuttuğu için yalnızca gerekenler yüklendi.
 - BigQuery'nin yükleme süresine dosyanın internetten gönderilmesi de dahil.
 - BigQuery'nin 1M Random Forest eğitimi ısınmada 1.073 sn, sonraki üç ölçümde 173-207 sn sürdü. Isınma sayılmadı.
-- Kinetica'nın 10M Random Forest eğitimi, bellek kullanımı azaltıldıktan sonraki ikinci ölçümdür.
+- Kinetica'nın Random Forest eğitimi üç boyutta da, bellek kullanımı azaltıldıktan sonraki ikinci ölçümdür.
 
 Neden 8 bölge seçildiği `notebooks/elbow_k_secimi.ipynb` dosyasında.
 
