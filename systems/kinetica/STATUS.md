@@ -33,10 +33,10 @@ Owner: Hakan · Last update: 25 Dec 2026
   | K-means (k = 8) | 7.03 | 18.15 | 37.72 | 2.1x |
   | Features | 6.55 | 22.85 | 54.95 | 2.4x |
   | LR train | 4.97 | 14.38 | 39.51 | 2.7x |
-  | RF train | 11.71 | 42.01 | 110.77 | 2.6x |
+  | RF train | 9.60 | 31.59 | 110.77 | 3.5x |
   | LR predict | 5.74 | 14.60 | 34.96 | 2.4x |
   | RF predict | 6.67 | 15.42 | 36.58 | 2.4x |
-  | **Total** | **53.74** | **167.76** | **429.08** | **2.6x** |
+  | **Total** | **51.63** | **157.34** | **429.08** | **2.7x** |
 
   | Model | Metric | 1M | 3M | ~10M |
   | --- | --- | ---: | ---: | ---: |
@@ -56,8 +56,16 @@ Owner: Hakan · Last update: 25 Dec 2026
 
   WCSS, RMSE, MAE and R² are identical in every repetition.
 
-- **~10M random forest training was measured twice.** In the full run the three repetitions took 332.4, 148.3 and 295.6 s (median 295.6 s). A later attempt did not finish one run in over 11 minutes, with the container at 8.93 of 9 GB and 2.3 TB of disk reads, so the UDF was short of memory. The UDF now gives scikit-learn `float32` input (it converts to `float32` anyway) and frees unused arrays. After this change and a database restart the repetitions took 113.5, 110.1 and 110.8 s. The table uses this second measurement. The trained model is the same (same feature importances). The other ~10M stages are from the full run.
-- **UDF overhead (KN-4), last measured run:** the model fit is only part of the UDF call; the rest includes starting Python and copying data out of the database.
+- **Random forest training was measured twice at every size; the table uses the second measurement.** In the first ~10M run the three repetitions took 332.4, 148.3 and 295.6 s (median 295.6 s). A later attempt did not finish one run in over 11 minutes, with the container at 8.93 of 9 GB and 2.3 TB of disk reads, so the UDF was short of memory. The UDF now gives scikit-learn `float32` input (it converts to `float32` anyway) and frees unused arrays. After this change and a database restart, RF training was measured again (1 warm-up + 3 runs):
+
+  | RF train, median (s) | 1M | 3M | ~10M |
+  | --- | ---: | ---: | ---: |
+  | First measurement (old UDF) | 11.71 | 42.01 | 295.6 |
+  | Second measurement (new UDF) | 9.60 | 31.59 | 110.77 |
+
+  The difference is not only the code change: the database was also restarted, and on the day of the second 1M / 3M measurement some unchanged stages (for example load and features at 3M) were faster too. All other stages in the table were measured with the old UDF at all three sizes.
+- **Accuracy after the UDF change:** the new ~10M model was used for a new predict + evaluate run: RMSE 3.2521, MAE 1.8779, R² 0.8959, the same as the first model. The 1M / 3M RF metrics come from the first models and were not evaluated again.
+- **UDF overhead (KN-4)** (1M / 3M values are from the first measurement, ~10M from the second)**:** the model fit is only part of the UDF call; the rest includes starting Python and copying data out of the database.
 
   | | 1M | 3M | ~10M |
   | --- | ---: | ---: | ---: |
