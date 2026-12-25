@@ -66,8 +66,12 @@ if n > 0:
     ids = read_col(tin, "trip_id", np.int64)
     order = np.argsort(ids, kind="stable")
     sel = order[split[order] == ("train" if phase == "train" else "test")]
+    test_ids = ids[sel] if phase == "predict" else None
+    del split, order, ids  # 10M satirda yaklasik 1 GB
     # Kolon kolon doldur: tum tabloyu ayrica bellekte tutmadan (10M satirda RAM siniri 9 GB)
-    X = np.empty((len(sel), len(features)), dtype=np.float64)
+    # scikit-learn random forest veriyi zaten float32'ye cevirir. Bastan float32 vermek ikinci kopyayi onler.
+    x_type = np.float32 if algorithm == "random_forest" else np.float64
+    X = np.empty((len(sel), len(features)), dtype=x_type)
     for j, f in enumerate(features):
         X[:, j] = read_col(tin, f, np.float64)[sel]
     y = read_col(tin, "fare_amount", np.float64)[sel]
@@ -89,7 +93,7 @@ if n > 0:
             r[f"{seg}_importances"] = json.dumps(
                 dict(zip(features, map(float, model.feature_importances_))))
     elif phase == "predict":
-        trip_id = ids[sel]
+        trip_id = test_ids
         with open(model_path, "rb") as f:
             model = pickle.load(f)
         t_load = time.perf_counter()

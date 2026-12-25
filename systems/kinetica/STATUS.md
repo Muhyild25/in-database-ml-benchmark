@@ -1,6 +1,6 @@
 # Kinetica status
 
-Owner: Hakan · Last update: 24 Dec 2026
+Owner: Hakan · Last update: 25 Dec 2026
 
 ## Done
 
@@ -17,61 +17,63 @@ Owner: Hakan · Last update: 24 Dec 2026
   | Pickup range | 2016-01-01 … 2016-01-31 |
   | Load time (warm-up run) | 14.5 s (read 1.7 s + insert 12.8 s) |
 
-- **Measured 1M and 3M runs, end to end in Kinetica** (`pipeline.py --size 1|2`, 1 warm-up + 3 runs each, 24 Dec 2026), Vertica stopped. All `03_validation.sql` checks = 0. `TIMESTAMPDIFF`, `HOUR`, `DAYOFWEEK` and CTAS work unchanged.
+- **Measured 1M, 3M and ~10M runs, end to end in Kinetica** (`pipeline.py --size 1|2|3`, 1 warm-up + 3 runs each, 24-25 Dec 2026), Vertica stopped. All `03_validation.sql` checks = 0. `TIMESTAMPDIFF`, `HOUR`, `DAYOFWEEK` and CTAS work unchanged. Clean, train and test row counts are the same as Vertica at every size.
 
-  | Rows | 1M | 3M |
-  | --- | ---: | ---: |
-  | Raw | 1,000,207 | 3,000,203 |
-  | Clean | 970,860 | 2,912,598 |
-  | Train | 776,839 | 2,329,711 |
-  | Test | 194,021 | 582,887 |
-
-  | Median (s) | 1M | 3M | 1M to 3M |
+  | Rows | 1M | 3M | ~10M |
   | --- | ---: | ---: | ---: |
-  | Load (13 columns) | 8.80 | 34.40 | 3.9x |
-  | Clean | 2.27 | 5.95 | 2.6x |
-  | K-means (k = 8) | 7.03 | 18.15 | 2.6x |
-  | Features | 6.55 | 22.85 | 3.5x |
-  | LR train | 4.97 | 14.38 | 2.9x |
-  | RF train | 11.71 | 42.01 | 3.6x |
-  | LR predict | 5.74 | 14.60 | 2.5x |
-  | RF predict | 6.67 | 15.42 | 2.3x |
-  | **Total** | **53.74** | **167.76** | **3.1x** |
+  | Raw | 1,000,207 | 3,000,203 | 10,906,858 |
+  | Clean | 970,860 | 2,912,598 | 10,587,159 |
+  | Train | 776,839 | 2,329,711 | 8,470,719 |
+  | Test | 194,021 | 582,887 | 2,116,440 |
 
-  | Model | Metric | 1M | 3M |
-  | --- | --- | ---: | ---: |
-  | Linear regression | RMSE | 3.3522 | 3.3242 |
-  | | MAE | 1.8957 | 1.8922 |
-  | | R² | 0.8895 | 0.8908 |
-  | Random forest | RMSE | 3.2741 | 3.2459 |
-  | | MAE | 1.8632 | 1.8689 |
-  | | R² | 0.8946 | 0.8959 |
-  | Baseline (train mean) | RMSE | 10.0845 | 10.0578 |
+  | Median (s) | 1M | 3M | ~10M | 3M to ~10M |
+  | --- | ---: | ---: | ---: | ---: |
+  | Load (13 columns) | 8.80 | 34.40 | 95.03 | 2.8x |
+  | Clean | 2.27 | 5.95 | 19.56 | 3.3x |
+  | K-means (k = 8) | 7.03 | 18.15 | 37.72 | 2.1x |
+  | Features | 6.55 | 22.85 | 54.95 | 2.4x |
+  | LR train | 4.97 | 14.38 | 39.51 | 2.7x |
+  | RF train | 11.71 | 42.01 | 110.77 | 2.6x |
+  | LR predict | 5.74 | 14.60 | 34.96 | 2.4x |
+  | RF predict | 6.67 | 15.42 | 36.58 | 2.4x |
+  | **Total** | **53.74** | **167.76** | **429.08** | **2.6x** |
 
-  | K-means | 1M | 3M |
-  | --- | ---: | ---: |
-  | WCSS | 377,201.21 | 1,159,146.23 |
-  | Davies-Bouldin (200k-point sample) | 0.7408 | 0.7595 |
-  | Iterations | 11 | 20 (limit) |
+  | Model | Metric | 1M | 3M | ~10M |
+  | --- | --- | ---: | ---: | ---: |
+  | Linear regression | RMSE | 3.3522 | 3.3242 | 3.3310 |
+  | | MAE | 1.8957 | 1.8922 | 1.8961 |
+  | | R² | 0.8895 | 0.8908 | 0.8908 |
+  | Random forest | RMSE | 3.2741 | 3.2459 | 3.2521 |
+  | | MAE | 1.8632 | 1.8689 | 1.8779 |
+  | | R² | 0.8946 | 0.8959 | 0.8959 |
+  | Baseline (train mean) | RMSE | 10.0845 | 10.0578 | 10.0812 |
+
+  | K-means | 1M | 3M | ~10M |
+  | --- | ---: | ---: | ---: |
+  | WCSS | 377,201.21 | 1,159,146.23 | 4,105,552.16 |
+  | Davies-Bouldin (200k-point sample) | 0.7408 | 0.7595 | 0.7430 |
+  | Iterations | 11 | 20 (limit) | 15 |
 
   WCSS, RMSE, MAE and R² are identical in every repetition.
 
+- **~10M random forest training was measured twice.** In the full run the three repetitions took 332.4, 148.3 and 295.6 s (median 295.6 s). A later attempt did not finish one run in over 11 minutes, with the container at 8.93 of 9 GB and 2.3 TB of disk reads, so the UDF was short of memory. The UDF now gives scikit-learn `float32` input (it converts to `float32` anyway) and frees unused arrays. After this change and a database restart the repetitions took 113.5, 110.1 and 110.8 s. The table uses this second measurement. The trained model is the same (same feature importances). The other ~10M stages are from the full run.
 - **UDF overhead (KN-4), last measured run:** the model fit is only part of the UDF call; the rest includes starting Python and copying data out of the database.
 
-  | | 1M | 3M |
-  | --- | ---: | ---: |
-  | RF train, whole call (median) | 11.7 s | 42.0 s |
-  | RF fit only (last run) | 6.6 s | 28.3 s |
+  | | 1M | 3M | ~10M |
+  | --- | ---: | ---: | ---: |
+  | RF train, whole call (median) | 11.7 s | 42.0 s | 110.8 s |
+  | RF fit only (last run) | 6.6 s | 28.3 s | 87.8 s |
 
 ## Kinetica limitations found
 
 - `execute_proc` needs schema-qualified table names (`ki_home.clean_trips`) when input columns are listed.
 - A UDF cannot write to a replicated table; `zone_centroids` is filled through a normal staging table.
 - Row order is not guaranteed between loads, so a fixed seed alone is not reproducible. The UDFs sort by `trip_id` first.
+- Memory is the limit at ~10M: the database tables and the UDF share the same 9 GB, because the UDF copies its input out of the database.
 
 ## Next
 
-- ~10M run (`--size 3`), with memory usage.
+- All required 1M / 3M / ~10M measurements are done.
 - Kinetica section of the final report and data for the demo app.
 
 ## Notes for the comparison
