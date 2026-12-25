@@ -8,4 +8,6 @@ gpudb
 google-cloud-bigquery
 db-dtypes
 jupyter
-streamlit
+streamlit>=1.57
+plotly
+python-dotenv
