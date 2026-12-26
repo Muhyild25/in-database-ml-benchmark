@@ -1,0 +1,35 @@
+# Demo uygulamasının ayarları (app/)
+[theme]
+base = "dark"
+primaryColor = "#facc15"
+backgroundColor = "#0b111b"
+secondaryBackgroundColor = "#16202c"
+textColor = "#f3f5f8"
+borderColor = "#2a3543"
+baseRadius = "8px"
+font = "Inter, sans-serif"
+
+[theme.sidebar]
+backgroundColor = "#121c28"
+
+# Yazı tipi app/static klasöründen gelir, internet gerekmez
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/inter-latin-wght-normal.woff2"
+weight = "100 900"
+unicodeRange = "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215"
+
+[[theme.fontFaces]]
+family = "Inter"
+url = "app/static/inter-latin-ext-wght-normal.woff2"
+weight = "100 900"
+unicodeRange = "U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+1E00-1E9F, U+20A0-20AB"
+
+[server]
+enableStaticServing = true
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

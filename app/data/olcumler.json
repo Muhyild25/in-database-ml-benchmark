@@ -1,0 +1,249 @@
+{
+ "aciklama": "Uc sistemin benchmark_results_<sistem>.csv dosyalarindan hesaplandi. Sureler saniye, 1 isinma + 3 olcumun medyani.",
+ "boyutlar": {
+  "1": {
+   "ad": "1M",
+   "ham": 1000207,
+   "temiz": 970860,
+   "test": 194021
+  },
+  "2": {
+   "ad": "3M",
+   "ham": 3000203,
+   "temiz": 2912598,
+   "test": 582887
+  },
+  "3": {
+   "ad": "10M",
+   "ham": 10906858,
+   "temiz": 10587159,
+   "test": 2116440
+  }
+ },
+ "temel_model_rmse": {
+  "1": 10.0845,
+  "2": 10.0578,
+  "3": 10.0812
+ },
+ "vertica": {
+  "sure": {
+   "1": {
+    "load": 4.14,
+    "clean": 1.15,
+    "cluster": 5.05,
+    "features": 3.94,
+    "train_lr": 0.28,
+    "train_rf": 3.41,
+    "predict_lr": 0.12,
+    "predict_rf": 0.21
+   },
+   "2": {
+    "load": 14.75,
+    "clean": 3.05,
+    "cluster": 11.22,
+    "features": 11.11,
+    "train_lr": 0.57,
+    "train_rf": 10.95,
+    "predict_lr": 0.35,
+    "predict_rf": 0.64
+   },
+   "3": {
+    "load": 49.39,
+    "clean": 7.16,
+    "cluster": 168.5,
+    "features": 32.95,
+    "train_lr": 9.22,
+    "train_rf": 86.8,
+    "predict_lr": 1.24,
+    "predict_rf": 2.31
+   }
+  },
+  "hata": {
+   "1": {
+    "lr": {
+     "rmse": 3.3446,
+     "mae": 1.886,
+     "r2": 0.89
+    },
+    "rf": {
+     "rmse": 3.4532,
+     "mae": 2.0542,
+     "r2": 0.8827
+    }
+   },
+   "2": {
+    "lr": {
+     "rmse": 3.329,
+     "mae": 1.8947,
+     "r2": 0.8904
+    },
+    "rf": {
+     "rmse": 3.4019,
+     "mae": 2.0547,
+     "r2": 0.8856
+    }
+   },
+   "3": {
+    "lr": {
+     "rmse": 3.3338,
+     "mae": 1.8976,
+     "r2": 0.8906
+    },
+    "rf": {
+     "rmse": 3.3832,
+     "mae": 2.0254,
+     "r2": 0.8874
+    }
+   }
+  }
+ },
+ "kinetica": {
+  "sure": {
+   "1": {
+    "load": 8.8,
+    "clean": 2.27,
+    "cluster": 7.03,
+    "features": 6.55,
+    "train_lr": 4.97,
+    "train_rf": 9.6,
+    "predict_lr": 5.74,
+    "predict_rf": 6.67
+   },
+   "2": {
+    "load": 34.4,
+    "clean": 5.95,
+    "cluster": 18.15,
+    "features": 22.85,
+    "train_lr": 14.38,
+    "train_rf": 31.59,
+    "predict_lr": 14.6,
+    "predict_rf": 15.42
+   },
+   "3": {
+    "load": 95.03,
+    "clean": 19.56,
+    "cluster": 37.72,
+    "features": 54.95,
+    "train_lr": 39.51,
+    "train_rf": 110.77,
+    "predict_lr": 34.96,
+    "predict_rf": 36.58
+   }
+  },
+  "hata": {
+   "1": {
+    "lr": {
+     "rmse": 3.3522,
+     "mae": 1.8957,
+     "r2": 0.8895
+    },
+    "rf": {
+     "rmse": 3.2741,
+     "mae": 1.8632,
+     "r2": 0.8946
+    }
+   },
+   "2": {
+    "lr": {
+     "rmse": 3.3242,
+     "mae": 1.8922,
+     "r2": 0.8908
+    },
+    "rf": {
+     "rmse": 3.2459,
+     "mae": 1.8689,
+     "r2": 0.8959
+    }
+   },
+   "3": {
+    "lr": {
+     "rmse": 3.331,
+     "mae": 1.8961,
+     "r2": 0.8908
+    },
+    "rf": {
+     "rmse": 3.2521,
+     "mae": 1.8779,
+     "r2": 0.8959
+    }
+   }
+  }
+ },
+ "bigquery": {
+  "sure": {
+   "1": {
+    "load": 38.3,
+    "clean": 5.73,
+    "cluster": 99.84,
+    "features": 14.64,
+    "train_lr": 39.41,
+    "train_rf": 174.08,
+    "predict_lr": 3.83,
+    "predict_rf": 3.69
+   },
+   "2": {
+    "load": 93.74,
+    "clean": 6.84,
+    "cluster": 122.73,
+    "features": 10.25,
+    "train_lr": 26.73,
+    "train_rf": 306.52,
+    "predict_lr": 3.77,
+    "predict_rf": 3.57
+   },
+   "3": {
+    "load": 252.28,
+    "clean": 7.39,
+    "cluster": 162.81,
+    "features": 10.24,
+    "train_lr": 45.18,
+    "train_rf": 430.69,
+    "predict_lr": 3.89,
+    "predict_rf": 3.44
+   }
+  },
+  "hata": {
+   "1": {
+    "lr": {
+     "rmse": 3.3479,
+     "mae": 1.8878,
+     "r2": 0.8898
+    },
+    "rf": {
+     "rmse": 3.3763,
+     "mae": 1.8977,
+     "r2": 0.8879
+    }
+   },
+   "2": {
+    "lr": {
+     "rmse": 3.3274,
+     "mae": 1.8964,
+     "r2": 0.8906
+    },
+    "rf": {
+     "rmse": 3.3296,
+     "mae": 1.8895,
+     "r2": 0.8904
+    }
+   },
+   "3": {
+    "lr": {
+     "rmse": 3.3368,
+     "mae": 1.901,
+     "r2": 0.8904
+    },
+    "rf": {
+     "rmse": 3.3462,
+     "mae": 1.9005,
+     "r2": 0.8898
+    }
+   }
+  }
+ },
+ "temel_model_mae": {
+  "1": 6.6341,
+  "2": 6.6235,
+  "3": 6.6364
+ }
+}
