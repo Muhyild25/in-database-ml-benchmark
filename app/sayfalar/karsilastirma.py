@@ -1,8 +1,10 @@
 """Sayfa 1: Hangi veritabanı daha hızlı, hangisi daha doğru? Kayıtlı ölçümleri gösterir."""
+import json
+
 import plotly.graph_objects as go
 import streamlit as st
 
-from ortak import (ADIMLAR, MODEL, SARI, SISTEM_ADI, YAZI, adim_sureleri, grafik_ayari, kart_basligi, kivilcim, lejant,
+from ortak import (ADIMLAR, MODEL, SARI, SISTEM_ADI, VERI, YAZI, adim_sureleri, grafik_ayari, kart_basligi, kivilcim, lejant,
                    logo, olcumler, ozet_karti, renk, sayfa_basligi, sn, tr)
 
 veri = olcumler()
@@ -42,6 +44,12 @@ with k3:
 uclu = {s: adim_sureleri(veri, s, secim) for s in SISTEM_ADI}
 
 
+def eksen_adi(fig, ad="saniye"):
+    """Soldaki sayıların birimini yazar."""
+    fig.update_yaxes(title=dict(text=ad, standoff=16, font=dict(size=12)), automargin=True)
+    return fig
+
+
 def kisa_sure(v):
     return tr(v, 1) if v < 100 else tr(v, 0)
 
@@ -75,7 +83,7 @@ with sag.container(key="kart-buyume", height="stretch"):
     grafik_ayari(fig, 300)
     fig.update_xaxes(range=[-0.08, 2.08])
     fig.update_yaxes(range=[-110, 1010], tickvals=[0, 200, 400, 600, 800])
-    st.plotly_chart(fig, config={"displayModeBar": False})
+    st.plotly_chart(eksen_adi(fig), config={"displayModeBar": False})
 buyume = {s: t[-1] / t[0] for s, t in toplam.items()}
 veri_kati = boyutlar["3"]["ham"] / boyutlar["1"]["ham"]
 st.caption(f"1M'den 10M'ye çıkınca veri {tr(veri_kati, 0)} kat büyüyor. Toplam süre Vertica'da {tr(buyume['vertica'], 1)}, Kinetica'da "
@@ -93,7 +101,7 @@ with sol.container(key="kart-sure", height="stretch"):
                     text=[kisa_sure(v) for v in y], textposition="outside", cliponaxis=False,
                     textfont=dict(size=12, color=YAZI), hovertemplate="%{x}<br>" + SISTEM_ADI[s] + ": %{text} sn<extra></extra>")
     fig.update_layout(barmode="group", bargap=0.28, bargroupgap=0.06)
-    st.plotly_chart(grafik_ayari(fig, 270), config={"displayModeBar": False})
+    st.plotly_chart(eksen_adi(grafik_ayari(fig, 270)), config={"displayModeBar": False})
 
 with sag.container(key="kart-bigquery", height="stretch"):
     kart_basligi("BigQuery Aşama Süreleri", sag=lejant(["bigquery"]), cizgili=False)
@@ -101,9 +109,40 @@ with sag.container(key="kart-bigquery", height="stretch"):
     fig = go.Figure(go.Bar(x=[ad for ad, _ in ADIMLAR.values()], y=y, marker=dict(color=renk("bigquery"), cornerradius=4), width=0.55,
                            text=[kisa_sure(v) for v in y], textposition="outside", cliponaxis=False,
                            textfont=dict(size=12, color=YAZI), hovertemplate="%{x}: %{text} sn<extra></extra>"))
-    st.plotly_chart(grafik_ayari(fig, 270), config={"displayModeBar": False})
+    st.plotly_chart(eksen_adi(grafik_ayari(fig, 270)), config={"displayModeBar": False})
 st.caption("Süreler saniye. Vertica ve Kinetica aynı bilgisayarda çalıştı, BigQuery ise Google'ın bulutunda, bambaşka bir donanımda. Bu yüzden süreler "
            "birebir karşılaştırılamaz. BigQuery'nin yükleme süresine dosyanın internetten gönderilmesi de dahil.")
+
+# ---------------------------------------------- karmaşık sorgular, bellek ve disk (yalnızca 10M'de ölçüldü)
+ek = json.loads((VERI / "ek_olcumler.json").read_text(encoding="utf-8"))
+
+
+def uclu_cubuk(adlar, degerler, birim):
+    """Üç sistemi yan yana çubuklarla gösterir. Ölçülemeyen değerin (None) yerinde "bulutta" yazar."""
+    fig = go.Figure()
+    for s in SISTEM_ADI:
+        y = degerler[s]
+        fig.add_bar(name=SISTEM_ADI[s], x=adlar, y=[v or 0 for v in y], marker=dict(color=renk(s), cornerradius=4),
+                    text=["bulutta" if v is None else tr(v, 2 if v < 1 else 1) for v in y], textposition="outside", cliponaxis=False,
+                    textfont=dict(size=12, color=YAZI), hovertemplate="%{x}<br>" + SISTEM_ADI[s] + ": %{text} " + birim + "<extra></extra>")
+    fig.update_layout(barmode="group", bargap=0.28, bargroupgap=0.06)
+    return eksen_adi(grafik_ayari(fig, 270), "saniye" if birim == "sn" else birim)
+
+
+sol, sag = st.columns(2, gap="small")
+with sol.container(key="kart-sorgu", height="stretch"):
+    kart_basligi("Karmaşık sorgu (10M, sn)", sag=lejant(SISTEM_ADI), cizgili=False)
+    st.plotly_chart(uclu_cubuk(list(ek["sorgu_adi"].values()),
+                               {s: [ek[s]["sorgu"][k] for k in ek["sorgu_adi"]] for s in SISTEM_ADI}, "sn"),
+                    config={"displayModeBar": False})
+with sag.container(key="kart-kaynak", height="stretch"):
+    kart_basligi("Bellek ve disk (10M, GB)", sag=lejant(SISTEM_ADI), cizgili=False)
+    st.plotly_chart(uclu_cubuk(["RAM (en yüksek)", "Disk"], {s: [ek[s]["ram"], ek[s]["disk"]] for s in SISTEM_ADI}, "GB"),
+                    config={"displayModeBar": False})
+st.caption("Bu iki kart yalnızca 10M veride ölçüldü, üstteki veri boyutu düğmesinden etkilenmez. Üç sisteme aynı SQL gönderildi ve üçü de aynı "
+           "cevabı verdi. Süreler üç ölçümün ortancası, BigQuery'de internette geçen zaman da dahil. RAM, Random Forest eğitilirken görülen en "
+           "yüksek değer. BigQuery bulutta çalıştığı için RAM'i ölçülemez. Disk, beş tablonun toplamı. Vertica 22, Kinetica 13 kolon yükledi. "
+           "BigQuery'ninki kendi bildirdiği tablo boyutudur, birebir karşılaştırılamaz.")
 
 # ---------------------------------------------------------------- doğruluk tablosu
 with st.container(key="kart-dogruluk"):

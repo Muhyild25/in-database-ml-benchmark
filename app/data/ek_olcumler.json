@@ -1,0 +1,12 @@
+{
+ "aciklama": "26 Aralik 2026, 10M veri. Sorgular: ayni SQL metni uc sistemde, 1 isinma + 3 olcumun medyani (sn), sonuc onbellegi kapali, cevaplar uc sistemde ayni. RAM: Random Forest egitilirken konteynerin en yuksek bellegi (docker stats, GB). Disk: raw_trips, clean_trips, trip_zones, zone_hour_speed ve trip_features toplami (GB).",
+ "sorgu_adi": {
+  "S1": "Gruplama",
+  "S2": "Birleştirme",
+  "S3": "Pencere",
+  "S4": "Alt sorgu"
+ },
+ "vertica": {"sorgu": {"S1": 0.093, "S2": 3.364, "S3": 0.346, "S4": 0.99}, "ram": 3.02, "disk": 1.32},
+ "kinetica": {"sorgu": {"S1": 0.049, "S2": 0.82, "S3": 0.759, "S4": 0.443}, "ram": 6.52, "disk": 3.77},
+ "bigquery": {"sorgu": {"S1": 2.155, "S2": 2.355, "S3": 3.073, "S4": 1.739}, "ram": null, "disk": 4.96}
+}
